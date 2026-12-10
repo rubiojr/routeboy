@@ -1,0 +1,117 @@
+package main
+
+import (
+	"testing"
+
+	"fyne.io/fyne/v2/test"
+
+	"code.rbel.co/rubiojr/fade/components/boxedlist"
+	"code.rbel.co/rubiojr/fade/components/button"
+	"code.rbel.co/rubiojr/fade/components/mapview"
+	"code.rbel.co/rubiojr/fade/components/mapview/store"
+)
+
+func TestLongPressDropsAPinToSave(t *testing.T) {
+	p, _, _ := opened(t, 420, store.NewMemory(1<<20))
+	s, ps := p.screen, p.placeSheet
+	if !p.saveLists([]list{{ID: "1", Name: "Water", Color: "blue", Symbol: "water"}}) {
+		t.Fatal(p.bookmarkProblem)
+	}
+	if s.m.OnLongPressed == nil {
+		t.Fatal("the map takes no long press")
+	}
+	at := mapview.Coordinate{Latitude: 40.42, Longitude: -3.71}
+	s.m.OnLongPressed(at)
+	if ps.dropped == nil || s.place != ps.dropped || s.placeMarker != 0 || p.details.sheet.Sheet() != ps.dropBody || !p.details.sheet.IsOpen() {
+		t.Fatal("a long press did not drop a pin and offer to save it")
+	}
+	if ps.dropName.Entry.Text != "40.42000, -3.71000" || ps.dropWhere.Text != "Long-pressed · 40.42000, -3.71000" ||
+		ps.dropList.DropDown.SelectedText() != unsortedName {
+		t.Fatalf("name %q, %q, list %q", ps.dropName.Entry.Text, ps.dropWhere.Text, ps.dropList.DropDown.SelectedText())
+	}
+	p.details.sheet.OnChanged(false) // cancelled
+	if s.place != nil || s.placeMarker != -1 || ps.dropped != nil || p.details.sheet.Sheet() != p.details.body {
+		t.Fatal("cancelling left the dropped pin")
+	}
+
+	id := "1"
+	s.only = &id // the map shows Water alone
+	s.m.OnLongPressed(at)
+	if ps.dropList.DropDown.SelectedText() != "Water" || symbols[ps.dropSymbol.Active].name != "water" {
+		t.Fatal("a pin dropped while Water shows alone is not offered to Water")
+	}
+	ps.dropList.DropDown.SetSelected(1)
+	ps.dropList.DropDown.OnChanged(1) // Unsorted
+	if symbols[ps.dropSymbol.Active].name != "pin" {
+		t.Fatal("the symbol did not follow the list chosen")
+	}
+	ps.dropList.DropDown.SetSelected(0)
+	ps.dropSymbol.SetActive(5) // shelter
+	ps.dropName.Entry.SetText("  Refugio  ")
+	s.only = nil
+	test.Tap(find[*button.Button](t, ps.dropBody, "Save"))
+	if len(s.bookmarks) != 1 || ps.dropped != nil || ps.saved == nil || p.details.sheet.Sheet() != ps.body {
+		t.Fatal("Save did not save the dropped pin")
+	}
+	b := s.bookmarks[0]
+	if b.Name != "Refugio" || b.List != "1" || b.Symbol != "shelter" || b.Source != "Long press" ||
+		b.Position.Latitude != at.Latitude || b.Position.Zoom != s.m.Center().Zoom {
+		t.Fatalf("saved %+v", b)
+	}
+	if s.place != nil {
+		t.Fatal("the dropped pin stayed beside the bookmark")
+	}
+}
+
+func TestPinsShowTheirSymbolAndGroup(t *testing.T) {
+	lists := []list{{ID: "1", Name: "Water", Color: "blue", Symbol: "water"}}
+	saved := []bookmark{{Name: "A", Position: sol, List: "1"}, {Name: "B", Position: madrid, Symbol: "fuel"}, {Name: "C", Position: madrid}}
+	markers, _ := pins(saved, lists, nil)
+	if markers[0].Icon == nil || markers[0].Icon.Name() != symbolIcon("water").Name() ||
+		markers[1].Icon == nil || markers[1].Icon.Name() != symbolIcon("fuel").Name() || markers[2].Icon != nil {
+		t.Fatalf("pin icons %v, %v, %v", markers[0].Icon, markers[1].Icon, markers[2].Icon)
+	}
+	p, _, _ := opened(t, 420, store.NewMemory(1<<20))
+	if !p.screen.m.ClusterPins {
+		t.Fatal("pins that overlap are not grouped")
+	}
+}
+
+func TestRemovingABookmarkCanBeUndone(t *testing.T) {
+	p, _, _ := opened(t, 420, store.NewMemory(1<<20))
+	s := p.screen
+	saved := []bookmark{{Name: "First", Position: sol, Note: "kept"}, {Name: "Second", Position: madrid}}
+	if !p.saveBookmarks(saved) {
+		t.Fatal(p.bookmarkProblem)
+	}
+	p.openList("", true)
+	p.editBookmark(s.bookmarks[0])
+	test.Tap(find[*boxedlist.ButtonRow](t, p.top().content, "Remove Bookmark"))
+	shown := p.toasts.Toast()
+	if len(s.bookmarks) != 1 || shown == nil || shown.Title != "Removed First" || shown.Button != "Undo" {
+		t.Fatalf("bookmarks %d, toast %+v", len(s.bookmarks), shown)
+	}
+	if p.toasts.Content() != p.top().content {
+		t.Fatal("the toast does not show over the list it went back to")
+	}
+	shown.OnButton()
+	if len(s.bookmarks) != 2 || s.bookmarks[0].Name != "First" || s.bookmarks[0].Note != "kept" {
+		t.Fatalf("undo restored %+v", s.bookmarks)
+	}
+
+	p.popAll()
+	p.placeSheet.showBookmark(s.bookmarks[1])
+	test.Tap(p.placeSheet.remove)
+	undo := p.toasts.Toast().OnButton
+	if !p.keep(bookmark{Name: "Here now", Position: madrid}) {
+		t.Fatal(p.bookmarkProblem)
+	}
+	undo()
+	if len(s.bookmarks) != 2 || s.bookmarks[0].Name != "Here now" {
+		t.Fatalf("undo put a bookmark over another: %+v", s.bookmarks)
+	}
+	p.removeWithUndo(bookmark{Name: "Nowhere", Position: mapview.Position{Latitude: 1, Longitude: 1, Zoom: 3}})
+	if len(s.bookmarks) != 2 {
+		t.Fatal("removing a bookmark that isn't there changed the others")
+	}
+}
