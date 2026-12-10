@@ -3,9 +3,9 @@ module github.com/rubiojr/routeboy
 go 1.27.1
 
 require (
-	code.rbel.co/rubiojr/fade v0.13.1
+	code.rbel.co/rubiojr/fade v0.35.3
 	code.rbel.co/rubiojr/gogps v0.1.1
-	fyne.io/fyne/v2 v2.8.2
+	fyne.io/fyne/v2 v2.8.3
 	github.com/srwiley/rasterx v0.0.0-20220730225603-2ab79fcdd4ef
 	github.com/tkrajina/gpxgo v1.5.1
 	golang.org/x/image v0.46.0
@@ -44,4 +44,4 @@ require (
 	golang.org/x/sys v0.48.0 // indirect
 )
 
-replace github.com/go-gl/glfw/v3.4/glfw => code.rbel.co/rubiojr/fade/third_party/glfw-touch v0.0.0-20261008095649-22ae172be326
+replace github.com/go-gl/glfw/v3.4/glfw => code.rbel.co/rubiojr/fade/third_party/glfw-touch v0.35.3

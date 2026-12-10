@@ -1,11 +1,11 @@
-code.rbel.co/rubiojr/fade v0.13.1 h1:/slJESkC+S0mAfIfcIo7sCom2GZJjKT/oT7b/W6jVbQ=
-code.rbel.co/rubiojr/fade v0.13.1/go.mod h1:3RbuCF6oAcgTeerbUzndaFz5UzQj4epzXsURrLluMgU=
-code.rbel.co/rubiojr/fade/third_party/glfw-touch v0.0.0-20261008095649-22ae172be326 h1:OO+e+6aF9pSVaXSFU+NoMheHxKfU7Bnqx6LYJMT1+Cc=
-code.rbel.co/rubiojr/fade/third_party/glfw-touch v0.0.0-20261008095649-22ae172be326/go.mod h1:T5Dn0JwIJOX1euPZ/iT4tq6nFYtmukjcYa7937HuYK8=
+code.rbel.co/rubiojr/fade v0.35.3 h1:R2m0n+JoUvsE2TbAX2dqWJYnJBhr23sF3yiGzxEv7jE=
+code.rbel.co/rubiojr/fade v0.35.3/go.mod h1:HCLJhZgHlMv3FxNPfYw5V8A2W3jcSoddDh3f3xocvAg=
+code.rbel.co/rubiojr/fade/third_party/glfw-touch v0.35.3 h1:4YA2Cnkf1VTF9zP15EHlJJW1HIkwMKK+dDbI9qAL/fk=
+code.rbel.co/rubiojr/fade/third_party/glfw-touch v0.35.3/go.mod h1:T5Dn0JwIJOX1euPZ/iT4tq6nFYtmukjcYa7937HuYK8=
 code.rbel.co/rubiojr/gogps v0.1.1 h1:xictWrjIMjP28vvhCXaJR1KrwSYjHJaYHLN7xVWCrr8=
 code.rbel.co/rubiojr/gogps v0.1.1/go.mod h1:r2NJ7H4FslQhFSBsv6CFyA9COLdiulOB4z5aN9kJB58=
-fyne.io/fyne/v2 v2.8.2 h1:gYNJj+ZEPd2wF3M8SlF5iL6febpZkZ1csheRFkuEfHU=
-fyne.io/fyne/v2 v2.8.2/go.mod h1:eXHJ/D9Y58UcDw7SkguadCRI64M4flXyjoMn827Q5SI=
+fyne.io/fyne/v2 v2.8.3 h1:yJpibPZFC+bEMHdoSuNhTUX6bkIwHZ5bq72Llu8ClRQ=
+fyne.io/fyne/v2 v2.8.3/go.mod h1:eXHJ/D9Y58UcDw7SkguadCRI64M4flXyjoMn827Q5SI=
 fyne.io/systray v1.12.3-0.20260810170012-af4e8e793ec4 h1:149/+Wa5EsLLXfyj2pdTmvnQf2VIlgCIwSjcCTHYhIo=
 fyne.io/systray v1.12.3-0.20260810170012-af4e8e793ec4/go.mod h1:RVwqP9nYMo7h5zViCBHri2FgjXF7H2cub7MAq4NSoLs=
 github.com/BurntSushi/toml v1.6.0 h1:dRaEfpa2VI55EwlIW72hMRHdWouJeRF7TPYhI+AUQjk=
