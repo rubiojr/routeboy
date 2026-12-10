@@ -2,3 +2,4 @@
 /dist/
 /flatpak/
 /.claude
+.atak.local.toml
