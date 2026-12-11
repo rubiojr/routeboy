@@ -522,3 +522,20 @@ func TestInvalidListsAndFieldsLeaveExistingDataAlone(t *testing.T) {
 		t.Error("a hidden bookmark with invalid coordinates was saved")
 	}
 }
+
+func TestBookmarkRowsKeepToOneLine(t *testing.T) {
+	p, _, _ := opened(t, 420, store.NewMemory(1<<20))
+	if !p.saveLists([]list{{ID: "1", Name: "Water", Color: "blue", Symbol: "water"}}) ||
+		!p.saveBookmarks([]bookmark{{Name: "Fuente", Position: fuente, List: "1", Note: "Cold all summer", Saved: now()}}) {
+		t.Fatal(p.bookmarkProblem)
+	}
+	row := p.bookmarkList.Rows()[0].(*boxedlist.ActionRow)
+	if !strings.HasPrefix(row.Subtitle, "Water · today · ") || strings.Contains(row.Subtitle, "Cold") || row.SubtitleLines != 1 {
+		t.Fatalf("recently saved: %q in %d lines", row.Subtitle, row.SubtitleLines)
+	}
+	test.Tap(find[*boxedlist.ActionRow](t, p.bookmarksPage, "Water"))
+	row = find[*boxedlist.ActionRow](t, p.top().content, "Fuente")
+	if !strings.HasSuffix(row.Subtitle, " · Cold all summer") || row.SubtitleLines != 1 {
+		t.Fatalf("in its list: %q in %d lines", row.Subtitle, row.SubtitleLines)
+	}
+}

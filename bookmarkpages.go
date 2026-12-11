@@ -86,7 +86,7 @@ func (p *pages) listBookmarks() {
 		p.bookmarkList.Add(boxedlist.NewActionRow("No bookmarks yet", "On the map, press Add bookmark to save its center."))
 	}
 	for _, b := range recent(s.bookmarks, recentKept) {
-		row := p.bookmarkRow(b, true)
+		row := p.bookmarkRow(b, true, false)
 		row.SetActivatable(func() { p.showBookmark(b) })
 		p.bookmarkList.Add(row)
 	}
@@ -137,9 +137,9 @@ func placesCount(n int) string {
 }
 
 // bookmarkRow is the row of a bookmark, in its list's color, with how far
-// it is from the center of the map. withList adds its list and when it was
-// saved.
-func (p *pages) bookmarkRow(b bookmark, withList bool) *boxedlist.ActionRow {
+// it is from the center of the map, on one line. withList adds its list and
+// when it was saved, withNote its note.
+func (p *pages) bookmarkRow(b bookmark, withList, withNote bool) *boxedlist.ActionRow {
 	l := p.screen.listOf(b)
 	var parts []string
 	if withList {
@@ -152,10 +152,11 @@ func (p *pages) bookmarkRow(b bookmark, withList bool) *boxedlist.ActionRow {
 	if b.Elevation != nil && !withList {
 		parts = append(parts, fmt.Sprintf("%.0f m", *b.Elevation))
 	}
-	if note := strings.Join(strings.Fields(b.Note), " "); note != "" {
+	if note := strings.Join(strings.Fields(b.Note), " "); note != "" && withNote {
 		parts = append(parts, short(note, rowName))
 	}
 	row := boxedlist.NewActionRow(short(b.Name, rowName), strings.Join(parts, " · "))
+	row.SubtitleLines = 1
 	icon := boxedlist.NewIcon(symbolIcon(symbolOf(b, l)))
 	icon.Color = colorOf(l.Color)
 	row.AddPrefix(icon)
@@ -290,7 +291,7 @@ func (lp *listPage) render() {
 		lp.places.Add(boxedlist.NewActionRow("No places match", "Search names and notes."))
 	}
 	for _, b := range matched {
-		row := p.bookmarkRow(b, lp.all)
+		row := p.bookmarkRow(b, lp.all, true)
 		show := button.NewIcon(icons.Raw("mark-location"), func() { p.showBookmark(b) })
 		show.Style, show.Tooltip = button.Flat, "Show on Map"
 		row.AddSuffix(show)
