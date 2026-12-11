@@ -10,6 +10,7 @@ import (
 	"code.rbel.co/rubiojr/fade/components/mapview"
 	"code.rbel.co/rubiojr/fade/components/mapview/oms"
 	"code.rbel.co/rubiojr/fade/components/mapview/store"
+	"code.rbel.co/rubiojr/fade/components/toast"
 )
 
 func TestLongPressDropsAPinToSave(t *testing.T) {
@@ -191,5 +192,39 @@ func TestMovingAPinPutsTheBookmarkWhereTheCrosshairIs(t *testing.T) {
 	ps.showPlace(oms.Place{Name: "Found", Latitude: 40.4, Longitude: -3.7})
 	if ps.move.Visible() {
 		t.Fatal("a place found offers Move")
+	}
+}
+
+func TestToastsKeepClearOfTheBars(t *testing.T) {
+	p, view, _ := opened(t, 420, store.NewMemory(1<<20))
+	s := p.screen
+	if !p.saveBookmarks([]bookmark{{Name: "Fuente", Position: fuente}, {Name: "Sol", Position: sol}}) {
+		t.Fatal(p.bookmarkProblem)
+	}
+	bar := view.Size().Height - p.stack.Size().Height
+	if bar <= 0 {
+		t.Fatal("a narrow window has no bar of pages")
+	}
+	p.removeWithUndo(s.bookmarks[0])
+	if p.toasts.Toast() == nil || p.toasts.Bottom() != bar {
+		t.Fatalf("the toast keeps %v clear over a bar %v high", p.toasts.Bottom(), bar)
+	}
+
+	// Over the map, a sheet open counts too.
+	p.movePin(s.bookmarks[0].Position)
+	s.m.MoveTo(sol) // where the bookmark is: no room
+	s.m.MoveTo(s.bookmarks[0].Position)
+	p.placeSheet.finishMove()
+	p.notify(&toast.Toast{Title: "Over the sheet"})
+	if want := bar + p.details.sheet.SheetHeight(); p.toasts.Bottom() != want || want <= bar {
+		t.Fatalf("over an open sheet the toast keeps %v clear, want %v", p.toasts.Bottom(), want)
+	}
+
+	// A page over the main view has no bars.
+	p.closeSheet()
+	p.editBookmark(s.bookmarks[0])
+	p.notify(&toast.Toast{Title: "Over a page"})
+	if p.toasts.Bottom() != 0 {
+		t.Fatalf("over a page the toast keeps %v clear", p.toasts.Bottom())
 	}
 }

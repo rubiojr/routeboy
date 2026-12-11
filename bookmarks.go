@@ -444,11 +444,32 @@ func (p *pages) restore(b bookmark, at int) {
 	p.saveBookmarks(slices.Insert(saved, min(at, len(saved)), b))
 }
 
-// notify shows a toast over the window, once it has one.
+// notify shows a toast over the window, once it has one, above the bars at
+// its bottom.
 func (p *pages) notify(t *toast.Toast) {
 	if p.toasts != nil {
+		p.toasts.SetBottom(p.clearBottom())
 		p.toasts.AddToast(t)
 	}
+}
+
+// clearBottom is how much of the bottom of the window toasts keep clear: on
+// the main view, the bar of pages and, over the map, the sheet open or its
+// bar.
+func (p *pages) clearBottom() float32 {
+	if p.top() != nil || p.view == nil {
+		return 0
+	}
+	bottom := p.view.Size().Height - p.stack.Size().Height
+	if p.stack.Selected() == mapPage {
+		switch sheet := p.details.sheet; {
+		case sheet.IsOpen():
+			bottom += sheet.SheetHeight()
+		case sheet.RevealBottomBar():
+			bottom += sheet.BottomBarHeight()
+		}
+	}
+	return max(0, bottom)
 }
 
 // movePin lets the map put the bookmark at a position somewhere else: the
