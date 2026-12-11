@@ -281,8 +281,18 @@ func (p *pages) drawTracks() error {
 	}
 	current := p.tracks.current
 	p.details.show(current)
+	if !p.details.sheet.IsOpen() {
+		p.placeSheet.closed() // show closed it, with no track to show
+	}
 	p.revealBar(current != nil)
 	return nil
+}
+
+// closeSheet closes the bottom sheet and gives it back to the track. The
+// sheet reports only what the user closes, so a close from here says so.
+func (p *pages) closeSheet() {
+	p.details.sheet.SetOpen(false)
+	p.placeSheet.closed()
 }
 
 // revealBar slides the bottom bar in or out. The controls over the map follow
@@ -293,7 +303,7 @@ func (p *pages) revealBar(reveal bool) {
 		return
 	}
 	if !reveal {
-		sheet.SetOpen(false)
+		p.closeSheet()
 		p.screen.setInset(0)
 	}
 	sheet.SetRevealBottomBar(reveal)
@@ -325,6 +335,6 @@ func (p *pages) showTrack(t *track) {
 
 // fitTrack shows a track whole on the map.
 func (p *pages) fitTrack(t *track) {
-	p.details.sheet.SetOpen(false)
+	p.closeSheet()
 	p.screen.fit(t.stats.South, t.stats.West, t.stats.North, t.stats.East)
 }

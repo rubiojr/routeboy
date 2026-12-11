@@ -125,7 +125,7 @@ func (ps *placeSheet) newDropBody() {
 		}
 	})
 	ps.dropPicker = container.NewCenter()
-	cancel := button.New("Cancel", func() { ps.p.details.sheet.SetOpen(false) })
+	cancel := button.New("Cancel", ps.p.closeSheet)
 	save := button.NewStyled("Save", button.Suggested, ps.saveDropped)
 	ps.dropBody = container.New(layout.NewCustomPaddedLayout(0, sheetMargin, sheetMargin, sheetMargin),
 		container.New(layout.NewCustomPaddedVBoxLayout(sheetMargin),
@@ -303,7 +303,7 @@ func (ps *placeSheet) editSaved() {
 		return
 	}
 	b := *ps.saved
-	ps.p.details.sheet.SetOpen(false)
+	ps.p.closeSheet()
 	ps.p.editBookmark(b)
 }
 
@@ -312,7 +312,7 @@ func (ps *placeSheet) removeSaved() {
 		return
 	}
 	b := *ps.saved
-	ps.p.details.sheet.SetOpen(false)
+	ps.p.closeSheet()
 	ps.p.removeWithUndo(b)
 }
 
@@ -365,7 +365,7 @@ func (ps *placeSheet) listNearby(at mapview.Position) {
 		row.AddPrefix(swatch(canvas.NewCircle(n.t.color)))
 		t := n.t
 		row.SetActivatable(func() {
-			ps.p.details.sheet.SetOpen(false)
+			ps.p.closeSheet()
 			ps.p.tracks.setCurrent(t)
 			ps.p.fitTrack(t)
 		})

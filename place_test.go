@@ -58,16 +58,24 @@ func TestTappingAPinOpensItsPlaceSheet(t *testing.T) {
 	if p.details.sheet.IsOpen() || p.top() == nil || p.top().title != "Edit Bookmark" {
 		t.Fatal("Edit did not open the editor")
 	}
-	p.details.sheet.OnChanged(false) // what the sheet reports once it closes
-	if p.details.sheet.Sheet() != p.details.body {
-		t.Fatal("the track did not get its sheet back")
+	if p.details.sheet.Sheet() != p.details.body || ps.showing {
+		t.Fatal("the track did not get its sheet back after Edit")
 	}
 	p.popAll()
 
-	p.placeSheet.showBookmark(s.bookmarks[0])
+	ps.showBookmark(s.bookmarks[0])
+	test.Tap(ps.nearby.Rows()[0].(*boxedlist.ActionRow))
+	if p.details.sheet.Sheet() != p.details.body || ps.showing {
+		t.Fatal("the track did not get its sheet back after a track nearby was chosen")
+	}
+
+	ps.showBookmark(s.bookmarks[0])
 	test.Tap(ps.remove)
 	if len(s.bookmarks) != 0 || p.details.sheet.IsOpen() {
 		t.Fatal("Remove kept the bookmark or the sheet")
+	}
+	if p.details.sheet.Sheet() != p.details.body || ps.showing {
+		t.Fatal("the track did not get its sheet back after Remove")
 	}
 }
 

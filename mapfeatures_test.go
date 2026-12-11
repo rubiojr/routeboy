@@ -29,8 +29,8 @@ func TestLongPressDropsAPinToSave(t *testing.T) {
 		ps.dropList.DropDown.SelectedText() != unsortedName {
 		t.Fatalf("name %q, %q, list %q", ps.dropName.Entry.Text, ps.dropWhere.Text, ps.dropList.DropDown.SelectedText())
 	}
-	p.details.sheet.OnChanged(false) // cancelled
-	if s.place != nil || s.placeMarker != -1 || ps.dropped != nil || p.details.sheet.Sheet() != p.details.body {
+	test.Tap(find[*button.Button](t, ps.dropBody, "Cancel"))
+	if p.details.sheet.IsOpen() || s.place != nil || s.placeMarker != -1 || ps.dropped != nil || p.details.sheet.Sheet() != p.details.body {
 		t.Fatal("cancelling left the dropped pin")
 	}
 
@@ -113,5 +113,20 @@ func TestRemovingABookmarkCanBeUndone(t *testing.T) {
 	p.removeWithUndo(bookmark{Name: "Nowhere", Position: mapview.Position{Latitude: 1, Longitude: 1, Zoom: 3}})
 	if len(s.bookmarks) != 2 {
 		t.Fatal("removing a bookmark that isn't there changed the others")
+	}
+}
+
+func TestThePlaceSheetGoesWhenNoTrackIsLeft(t *testing.T) {
+	p, _, _ := opened(t, 420, store.NewMemory(1<<20))
+	ps := p.placeSheet
+	p.screen.m.OnLongPressed(mapview.Coordinate{Latitude: 40.42, Longitude: -3.71})
+	if !ps.showing {
+		t.Fatal("a long press did not open the sheet")
+	}
+	if err := p.drawTracks(); err != nil {
+		t.Fatal(err)
+	}
+	if p.details.sheet.IsOpen() || ps.showing || ps.dropped != nil || p.details.sheet.Sheet() != p.details.body {
+		t.Fatal("the sheet closed with no track but kept the dropped pin")
 	}
 }
