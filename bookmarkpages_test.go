@@ -539,3 +539,22 @@ func TestBookmarkRowsKeepToOneLine(t *testing.T) {
 		t.Fatalf("in its list: %q in %d lines", row.Subtitle, row.SubtitleLines)
 	}
 }
+
+func TestPagesOpenedWithATapShowNoFocusRing(t *testing.T) {
+	p, _, w := opened(t, 420, store.NewMemory(1<<20))
+	if !p.saveLists([]list{{ID: "1", Name: "Water", Color: "blue"}}) {
+		t.Fatal(p.bookmarkProblem)
+	}
+	water := find[*boxedlist.ActionRow](t, p.bookmarksPage, "Water")
+	test.Tap(water)
+	if w.Canvas().Focused() != p.back || p.back.FocusRingShown() {
+		t.Fatal("a list opened with a tap shows the back button's ring")
+	}
+	p.pop()
+	p.stack.Select(bookmarksPage)
+	w.Canvas().Focus(water) // the keyboard, as Tab would
+	water.TypedKey(&fyne.KeyEvent{Name: fyne.KeyReturn})
+	if p.top() == nil || w.Canvas().Focused() != p.back || !p.back.FocusRingShown() {
+		t.Fatal("a list opened with the keyboard hides the back button's ring")
+	}
+}

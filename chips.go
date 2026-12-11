@@ -75,10 +75,23 @@ func (c *chip) Tapped(*fyne.PointEvent) {
 func (c *chip) MouseDown(*desktop.MouseEvent) { c.pointerDown = true }
 func (c *chip) MouseUp(*desktop.MouseEvent)   { c.pointerDown = false }
 
-// FocusGained shows the focus ring only when the keyboard brought the focus.
+// FocusGained shows the focus ring only when the keyboard brought the focus:
+// not for a click, nor for focus given from code while the keyboard was not
+// in use.
 func (c *chip) FocusGained() {
-	c.focused, c.focusVisible = true, !c.pointerDown
+	c.focused, c.focusVisible = true, !c.pointerDown && !base.QuietFocus()
 	c.Refresh()
+}
+
+// FocusRingShown implements base.RingShower.
+func (c *chip) FocusRingShown() bool { return c.focused && c.focusVisible }
+
+// keyed shows the ring once a key is typed: the keyboard is in use.
+func (c *chip) keyed() {
+	if c.focused && !c.focusVisible {
+		c.focusVisible = true
+		c.Refresh()
+	}
 }
 
 func (c *chip) FocusLost() {
@@ -87,12 +100,14 @@ func (c *chip) FocusLost() {
 }
 
 func (c *chip) TypedRune(r rune) {
+	c.keyed()
 	if r == ' ' {
 		c.Tapped(nil)
 	}
 }
 
 func (c *chip) TypedKey(e *fyne.KeyEvent) {
+	c.keyed()
 	switch e.Name {
 	case fyne.KeyReturn, fyne.KeyEnter:
 		c.Tapped(nil)

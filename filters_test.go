@@ -10,6 +10,7 @@ import (
 	"fyne.io/fyne/v2/test"
 	"fyne.io/fyne/v2/theme"
 
+	"code.rbel.co/rubiojr/fade/components/base"
 	"code.rbel.co/rubiojr/fade/components/mapview"
 	"code.rbel.co/rubiojr/fade/components/mapview/store"
 	"code.rbel.co/rubiojr/fade/style"
@@ -112,8 +113,21 @@ func TestChipShowsItsListAndWhetherItIsChosen(t *testing.T) {
 	}
 	c.FocusLost()
 	c.FocusGained()
-	if !r.ring.Object().Visible() {
+	if !r.ring.Object().Visible() || !c.FocusRingShown() {
 		t.Fatal("keyboard focus did not show the ring")
+	}
+
+	// Focus given from code after a tap stays quiet until a key.
+	quiet := newChip("Fuel", 1, nil, nil)
+	qr := test.TempWidgetRenderer(t, quiet).(*chipRenderer)
+	canvas := test.NewTempWindow(t, quiet).Canvas()
+	base.Focus(canvas, quiet)
+	if canvas.Focused() != quiet || qr.ring.Object().Visible() || quiet.FocusRingShown() {
+		t.Fatal("focus from code with no keyboard in use showed the ring")
+	}
+	quiet.TypedKey(&fyne.KeyEvent{Name: fyne.KeyRight})
+	if !qr.ring.Object().Visible() {
+		t.Fatal("a key typed did not show the ring")
 	}
 }
 
