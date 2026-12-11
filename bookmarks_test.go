@@ -11,7 +11,6 @@ import (
 	"fyne.io/fyne/v2/test"
 
 	"code.rbel.co/rubiojr/fade/components/boxedlist"
-	"code.rbel.co/rubiojr/fade/components/button"
 	"code.rbel.co/rubiojr/fade/components/mapview"
 	"code.rbel.co/rubiojr/fade/components/mapview/store"
 	"code.rbel.co/rubiojr/fade/components/viewswitcher"
@@ -76,6 +75,8 @@ func TestCrosshairTargetsTheBookmarkAndPassesInputToTheMap(t *testing.T) {
 		arm := absolute.AddXY(6, 0)
 		mapTaps := 0
 		s.m.OnTapped = func(mapview.Coordinate) { mapTaps++ }
+		// The bookmark saved on the first pass has its pin here on the second.
+		s.m.OnMarkerTapped = func(int) { mapTaps++ }
 		test.TapCanvas(w.Canvas(), arm)
 		if mapTaps != 1 {
 			t.Fatal("the crosshair blocked a map tap")
@@ -152,11 +153,17 @@ func TestRemovingABookmarkRemovesItsMarkerAndStoredData(t *testing.T) {
 	test.Tap(s.addBookmark)
 	p.showBookmark(s.bookmarks[0])
 	p.stack.Select(bookmarksPage)
-	row := p.bookmarkList.Rows()[0].(*boxedlist.ActionRow)
-	test.Tap(row.Suffixes()[0].(*button.Button))
-	if len(s.bookmarks) != 0 || p.saved.Badge != 0 || p.stack.Selected() != bookmarksPage {
-		t.Fatal("Remove kept the bookmark or activated its row")
+	test.Tap(find[*boxedlist.ActionRow](t, p.bookmarksPage, "All Bookmarks"))
+	test.Tap(find[*boxedlist.ActionRow](t, p.top().content, prado.Name))
+	if p.top().title != "Edit Bookmark" {
+		t.Fatalf("choosing a bookmark opened %q, not its editor", p.top().title)
 	}
+	test.Tap(find[*boxedlist.ButtonRow](t, p.top().content, "Remove Bookmark"))
+	if len(s.bookmarks) != 0 || p.saved.Badge != 0 || p.top() == nil || p.top().title != "All Bookmarks" {
+		t.Fatal("Remove kept the bookmark or did not go back to the list")
+	}
+	find[*boxedlist.ActionRow](t, p.top().content, "No places in this list")
+	p.popAll()
 	if row := p.bookmarkList.Rows()[0].(*boxedlist.ActionRow); row.Title != "No bookmarks yet" {
 		t.Fatalf("empty list shows %q", row.Title)
 	}
@@ -186,6 +193,8 @@ func TestBookmarksReloadFromPreferences(t *testing.T) {
 		t.Fatalf("restored bookmarks %+v, badge %d", s.bookmarks, reopened.saved.Badge)
 	}
 	s.m.Resize(fyne.NewSize(400, 400))
+	// Close enough for the two pins to stand apart rather than in a group.
+	s.m.MoveTo(mapview.Position{Latitude: retiro.Latitude, Longitude: retiro.Longitude, Zoom: 15})
 	marker := -1
 	s.m.OnMarkerTapped = func(index int) { marker = index }
 	test.TapAt(s.m, s.m.Locate(retiro.Latitude, retiro.Longitude))

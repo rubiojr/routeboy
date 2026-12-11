@@ -100,13 +100,36 @@ Opening it again picks up new files, no restart needed.
 
 Checked tracks are still there the next time you start Routeboy.
 
+## Bookmarks
+
+There are a few ways to save a place:
+
+- The star on the map saves its center.
+- Long press anywhere on the map, or right click with a mouse, to save that
+  spot. Give it a name, a list and a symbol before saving.
+- Search results and the **Places** history have a star too.
+- Pick a point on a track's elevation profile and press **Bookmark This
+  Point**. It keeps the elevation and how far along the track it is.
+
+**Bookmarks** groups them in lists, each with a color and a symbol for its
+pins. Turn a list's switch off to take its pins off the map. Bookmarks in no
+list go to Unsorted. Open a list to search names and notes, sort by nearest,
+newest or name, or export it as a GPX file that OsmAnd and friends open.
+
+Tap a pin for its details: elevation, how far it is from the map center,
+its note and the tracks shown that pass nearby. Edit it from there, or
+remove it; a removed bookmark can be brought back with **Undo** for a few
+seconds. When you have more than one list, the chips under the search box
+show one list alone. Pins that overlap are grouped, and tapping the group
+zooms in.
+
 ## Storage
 
 On Linux, including postmarketOS:
 
 | What | Default location |
 | --- | --- |
-| Bookmarks and checked/current track paths | `~/.config/fyne/co.rbel.routeboy/preferences.json` |
+| Bookmarks, their lists and checked/current track paths | `~/.config/fyne/co.rbel.routeboy/preferences.json` |
 | Cached map data | `~/.cache/co.rbel.routeboy/map/` |
 | GPX files | `~/Tracks/`, or the folder passed with `-tracks` |
 

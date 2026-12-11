@@ -3,11 +3,11 @@ package main
 import (
 	_ "embed"
 	"fmt"
+	"slices"
 	"time"
 
 	"fyne.io/fyne/v2"
 
-	"code.rbel.co/rubiojr/fade/components/base"
 	"code.rbel.co/rubiojr/fade/components/boxedlist"
 	"code.rbel.co/rubiojr/fade/components/button"
 	"code.rbel.co/rubiojr/fade/components/mapview"
@@ -15,6 +15,7 @@ import (
 	"code.rbel.co/rubiojr/fade/components/mapview/store"
 	"code.rbel.co/rubiojr/fade/components/menubutton"
 	"code.rbel.co/rubiojr/fade/components/preferences"
+	"code.rbel.co/rubiojr/fade/components/toast"
 	"code.rbel.co/rubiojr/fade/components/viewswitcher"
 	"code.rbel.co/rubiojr/fade/components/window"
 	"code.rbel.co/rubiojr/fade/icons"
@@ -47,6 +48,7 @@ type pages struct {
 	tracks     *library
 	tracksView *viewswitcher.Page
 	details    *details
+	placeSheet *placeSheet
 	sliding    *fyne.Animation
 
 	places  *viewswitcher.Page
@@ -55,17 +57,27 @@ type pages struct {
 	// unseen counts the places visited since the Places page was last open.
 	unseen int
 
-	saved           *viewswitcher.Page
+	saved *viewswitcher.Page
+	// bookmarksPage lists the lists, in listsList, and the bookmarks saved
+	// last, in bookmarkList.
+	bookmarksPage   *preferences.Page
+	listsList       *boxedlist.List
 	bookmarkList    *boxedlist.List
 	bookmarkProblem string
 	prefs           fyne.Preferences
+	// sortBy is how the bookmarks of a list are ordered.
+	sortBy int
 
 	data  store.Store
 	kept  *boxedlist.ActionRow
 	about *preferences.Page
 
-	w               *window.Window
-	view            *viewswitcher.View
+	w *window.Window
+	// toasts show over the window's content, whatever page it is.
+	toasts *toast.Overlay
+	view   *viewswitcher.View
+	// over are the pages open over the view, the last on top.
+	over            []*subpage
 	menu            *menubutton.MenuButton
 	back            *button.Button
 	mainTitle       string
@@ -75,9 +87,10 @@ type pages struct {
 // newPages puts a screen beside the tracks, bookmarks and recent places, with
 // map data in About. The tracks are read once load is called.
 func newPages(s *screen, data store.Store, from settings, prefs fyne.Preferences) *pages {
-	p := &pages{stack: viewswitcher.NewStack(), screen: s, list: boxedlist.New(),
-		bookmarkList: boxedlist.New(), data: data, prefs: prefs}
+	p := &pages{stack: viewswitcher.NewStack(), screen: s, list: boxedlist.New(), data: data, prefs: prefs,
+		sortBy: min(max(prefs.Int(sortKey), 0), len(sortings)-1)}
 	s.visited = p.remember
+	s.star = p.starButton
 	s.addBookmark.OnTapped = p.addBookmark
 
 	p.tracks = newLibrary(from.tracks, prefs)
@@ -87,8 +100,19 @@ func newPages(s *screen, data store.Store, from settings, prefs fyne.Preferences
 	p.details.onCursor = s.setCursor
 	p.details.onZoom = p.fitTrack
 	p.details.onHide = func(t *track) { p.tracks.setShown(t, false) }
+	p.details.onPoint = p.keepPoint
 	s.covered = p.details.sheet.BottomBarHeight
 	s.m.OnTapped = p.pick
+	p.placeSheet = newPlaceSheet(p)
+	s.m.OnMarkerTapped = p.tappedPin
+	s.m.OnLongPressed = p.placeSheet.showDropped
+	trackClosed := p.details.sheet.OnChanged
+	p.details.sheet.OnChanged = func(open bool) {
+		trackClosed(open)
+		if !open {
+			p.placeSheet.closed()
+		}
+	}
 
 	network := "Map data and search come from the server"
 	if from.offline {
@@ -101,8 +125,7 @@ func newPages(s *screen, data store.Store, from settings, prefs fyne.Preferences
 	p.stack.Add("Map", icons.Raw("mark-location"), p.details.sheet)
 	p.tracksView = p.stack.Add("Tracks", &fyne.StaticResource{StaticName: "route-symbolic.svg", StaticContent: routeIcon}, p.tracks.content)
 	p.tracks.counted = p.tracksView.SetBadge
-	p.saved = p.stack.Add("Bookmarks", icons.Raw("starred"), preferences.New(
-		preferences.NewGroup("Bookmarks", "Saved places. Choose one to return to its position and zoom.", p.bookmarkList)))
+	p.saved = p.stack.Add("Bookmarks", icons.Raw("starred"), p.newBookmarksPage())
 	p.places = p.stack.Add("Places", icons.Raw("mark-location"), preferences.New(
 		preferences.NewGroup("Visited", "Places chosen from a search. Choose one to return to it.", p.list)))
 	p.about = preferences.New(preferences.NewGroup("Map and tracks", "", about))
@@ -135,19 +158,21 @@ func (p *pages) mount(w *window.Window) *viewswitcher.View {
 	p.w = w
 	p.view = viewswitcher.NewView(p.stack, w.Header)
 	p.menu = menubutton.New(menubutton.Item{Label: "About Routeboy", Icon: icons.Raw("dialog-information"), OnActivated: p.showAbout})
-	p.back = button.NewIcon(icons.Raw("go-previous"), p.showMain)
+	p.back = button.NewIcon(icons.Raw("go-previous"), p.pop)
 	p.back.Hide()
 	w.Header.PackStart(p.back)
 	w.Header.PackEnd(p.menu)
-	// The map can finish a move while About is open. Keep its coordinates
-	// out of About's header, then show the current position on return.
+	// The map can finish a move while a page is open over it. Keep its
+	// coordinates out of the page's header, then show the current position
+	// on return.
 	describe := p.screen.describe
 	p.screen.describe = func(text string) {
-		if !p.about.Visible() {
+		if p.top() == nil {
 			describe(text)
 		}
 	}
-	w.SetContent(p.view)
+	p.toasts = toast.NewOverlay(p.view)
+	w.SetContent(p.toasts)
 	return p.view
 }
 
@@ -156,34 +181,12 @@ func (p *pages) showAbout() {
 	if p.about.Visible() {
 		return
 	}
-	h := p.w.Header
-	p.mainTitle, p.mainTitleWidget = h.Title, h.TitleWidget
-	p.menu.Hide()
-	p.view.Hide()
-	p.about.Show()
 	p.about.ScrollToTop()
-	p.back.Show()
-	h.Title, h.Subtitle, h.TitleWidget = "About Routeboy", "", nil
-	p.w.SetContent(p.about)
-	h.Refresh()
-	base.Focus(p.w.Canvas(), p.back)
+	p.push(&subpage{title: "About Routeboy", content: p.about})
 }
 
-func (p *pages) showMain() {
-	if !p.about.Visible() {
-		return
-	}
-	p.about.Hide()
-	p.back.Hide()
-	p.menu.Show()
-	h := p.w.Header
-	h.Title, h.TitleWidget = p.mainTitle, p.mainTitleWidget
-	p.view.Show()
-	p.w.SetContent(p.view)
-	p.screen.describe(p.screen.title())
-	h.Refresh()
-	base.Focus(p.w.Canvas(), p.menu)
-}
+// showMain closes the pages over the main view.
+func (p *pages) showMain() { p.popAll() }
 
 // measure tells how much map data is kept.
 func (p *pages) measure() {
@@ -207,20 +210,50 @@ func (p *pages) remember(place oms.Place) {
 		latest = append(latest, other)
 	}
 	p.visited = latest[:min(len(latest), placesKept)]
+	p.listPlaces()
+	if !known && p.stack.Selected() != placesPage {
+		p.unseen++
+		p.places.SetBadge(p.unseen)
+		p.places.SetNeedsAttention(true)
+	}
+}
 
+// listPlaces lists the places visited, each with a star to save it.
+func (p *pages) listPlaces() {
+	if len(p.visited) == 0 {
+		return
+	}
 	for _, row := range p.list.Rows() {
 		p.list.Remove(row)
 	}
 	for _, place := range p.visited {
 		row := boxedlist.NewActionRow(place.Name, detail(place))
 		row.SetActivatable(func() { p.visit(place) })
+		row.AddSuffix(p.starButton(place))
 		p.list.Add(row)
 	}
-	if !known && p.stack.Selected() != placesPage {
-		p.unseen++
-		p.places.SetBadge(p.unseen)
-		p.places.SetNeedsAttention(true)
+}
+
+// starButton saves a place found by a search. Its star is filled once the
+// place is saved.
+func (p *pages) starButton(place oms.Place) fyne.CanvasObject {
+	star := button.NewIcon(icons.Raw("non-starred"), nil)
+	star.Style, star.Tooltip = button.Flat, "Save Place"
+	at := mapview.Position{Latitude: place.Latitude, Longitude: place.Longitude, Zoom: placeZoom(place)}
+	saved := func() {
+		star.SetIcon(icons.Raw("starred"))
+		star.Tooltip = "Saved"
+		star.Disable()
 	}
+	if slices.ContainsFunc(p.screen.bookmarks, func(b bookmark) bool { return sameLocation(b.Position, at) }) {
+		saved()
+	}
+	star.OnTapped = func() {
+		if p.keep(placeBookmark(place, at)) {
+			saved()
+		}
+	}
+	return star
 }
 
 // same reports whether two places are one.
@@ -248,8 +281,18 @@ func (p *pages) drawTracks() error {
 	}
 	current := p.tracks.current
 	p.details.show(current)
+	if !p.details.sheet.IsOpen() {
+		p.placeSheet.closed() // show closed it, with no track to show
+	}
 	p.revealBar(current != nil)
 	return nil
+}
+
+// closeSheet closes the bottom sheet and gives it back to the track. The
+// sheet reports only what the user closes, so a close from here says so.
+func (p *pages) closeSheet() {
+	p.details.sheet.SetOpen(false)
+	p.placeSheet.closed()
 }
 
 // revealBar slides the bottom bar in or out. The controls over the map follow
@@ -260,7 +303,7 @@ func (p *pages) revealBar(reveal bool) {
 		return
 	}
 	if !reveal {
-		sheet.SetOpen(false)
+		p.closeSheet()
 		p.screen.setInset(0)
 	}
 	sheet.SetRevealBottomBar(reveal)
@@ -279,6 +322,9 @@ func (p *pages) revealBar(reveal bool) {
 // pick makes the track tapped on the map the current one.
 func (p *pages) pick(at mapview.Coordinate) {
 	m := p.screen.m
+	if p.placeSheet.moving != nil {
+		return
+	}
 	if t := p.tracks.nearest(m, m.Locate(at.Latitude, at.Longitude)); t != nil {
 		p.tracks.setCurrent(t)
 	}
@@ -292,6 +338,6 @@ func (p *pages) showTrack(t *track) {
 
 // fitTrack shows a track whole on the map.
 func (p *pages) fitTrack(t *track) {
-	p.details.sheet.SetOpen(false)
+	p.closeSheet()
 	p.screen.fit(t.stats.South, t.stats.West, t.stats.North, t.stats.East)
 }

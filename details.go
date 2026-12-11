@@ -19,6 +19,7 @@ import (
 	"code.rbel.co/rubiojr/fade/style"
 
 	"github.com/rubiojr/routeboy/components/elevation"
+	"github.com/rubiojr/routeboy/gpxtrack"
 )
 
 const (
@@ -65,16 +66,23 @@ type details struct {
 	note *label.Label
 	zoom *button.Button
 	hide *button.Button
+	// keep saves the point picked on the profile, which picked is, or -1.
+	keep   *button.Button
+	picked int
 
 	// onCursor marks the point of the profile on the map, or clears it with nil.
 	onCursor func(*mapview.Marker)
 	onZoom   func(*track)
 	onHide   func(*track)
+	// onPoint saves a point of a track as a bookmark, and reports whether it
+	// did.
+	onPoint func(*track, gpxtrack.Sample) bool
 }
 
 // newDetails puts a sheet over content. It shows nothing until show has a track.
 func newDetails(content fyne.CanvasObject) *details {
-	d := &details{onCursor: func(*mapview.Marker) {}, onZoom: func(*track) {}, onHide: func(*track) {}}
+	d := &details{onCursor: func(*mapview.Marker) {}, onZoom: func(*track) {}, onHide: func(*track) {},
+		onPoint: func(*track, gpxtrack.Sample) bool { return false }, picked: -1}
 
 	d.barSwatch = canvas.NewCircle(color.Transparent)
 	d.barTitle = label.NewStyled("", label.Heading)
@@ -122,10 +130,12 @@ func newDetails(content fyne.CanvasObject) *details {
 		}
 	})
 	actions := container.NewGridWithColumns(2, d.zoom, d.hide)
+	d.keep = button.NewWithIcon("Bookmark This Point", icons.Raw("star-new"), d.keepPoint)
+	d.keep.Hide()
 
 	d.body = container.New(layout.NewCustomPaddedLayout(0, sheetMargin, sheetMargin, sheetMargin),
 		container.New(layout.NewCustomPaddedVBoxLayout(sheetMargin), header, grid,
-			container.NewStack(d.profile, container.NewCenter(d.note)), actions))
+			container.NewStack(d.profile, container.NewCenter(d.note)), d.keep, actions))
 
 	d.sheet = bottomsheet.New(content, d.body)
 	d.sheet.SetBottomBar(d.bar)
@@ -133,6 +143,7 @@ func newDetails(content fyne.CanvasObject) *details {
 	d.sheet.OnChanged = func(open bool) {
 		if !open {
 			d.clearCursor()
+			d.pick(-1)
 		}
 	}
 	return d
@@ -147,6 +158,7 @@ func swatch(dot *canvas.Circle) fyne.CanvasObject {
 func (d *details) show(t *track) {
 	if t != d.track {
 		d.clearCursor()
+		d.pick(-1)
 	}
 	d.track = t
 	if t == nil {
@@ -213,8 +225,34 @@ func (d *details) point(i int) {
 		d.onCursor(nil)
 		return
 	}
+	d.pick(i)
 	at := d.samples[i]
 	d.onCursor(&mapview.Marker{Latitude: at.Latitude, Longitude: at.Longitude, Color: d.track.color})
+}
+
+// pick offers to save the sample of the profile marked last, or no longer
+// with -1. A pointer leaving the profile leaves the sample picked.
+func (d *details) pick(i int) {
+	d.picked = i
+	if i < 0 {
+		d.keep.Hide()
+		return
+	}
+	d.keep.SetText("Bookmark This Point")
+	d.keep.Enable()
+	d.keep.Show()
+}
+
+// keepPoint saves the sample picked on the profile as a bookmark.
+func (d *details) keepPoint() {
+	t := d.track
+	if t == nil || t.shape == nil || d.picked < 0 || d.picked >= len(t.shape.profile) {
+		return
+	}
+	if d.onPoint(t, t.shape.profile[d.picked]) {
+		d.keep.SetText("Bookmarked")
+		d.keep.Disable()
+	}
 }
 
 func (d *details) clearCursor() {

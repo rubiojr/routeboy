@@ -41,6 +41,7 @@ const (
 // finder searches places; an oms.Client is one.
 type finder interface {
 	Search(ctx context.Context, text string, near *oms.Near, limit int) ([]oms.Place, error)
+	Elevation(ctx context.Context, latitude, longitude float64) (float64, error)
 }
 
 // screen is a map with a search box, results, controls and a notice over it.
@@ -53,6 +54,8 @@ type screen struct {
 	describe func(string)
 	// visited, when set, receives every place visited.
 	visited func(oms.Place)
+	// star, when set, is a button that saves a place found.
+	star func(oms.Place) fyne.CanvasObject
 	// do hands a function to the Fyne goroutine.
 	do func(func())
 
@@ -65,10 +68,27 @@ type screen struct {
 	locator      *locator
 	crosshair    *fyne.Container
 	bookmarks    []bookmark
+	lists        []list
+	// marked are the bookmarks the pins on the map stand for, in their order.
+	marked []int
+	// only, when set, is the one list whose pins the map shows. filters
+	// hold the choice of it, chips for All and for the lists of filterIDs,
+	// while filtering says there is one.
+	only      *string
+	filters   *fyne.Container
+	chips     []*chip
+	filterIDs []string
+	filtering bool
+	// placeMarker is the marker of the place visited, -1 when its bookmark's
+	// pin marks it or there is none.
+	placeMarker int
 	// place is the place visited, which the marker shows.
 	place *oms.Place
 	// cursor, when set, marks a point of a track on top of the other markers.
 	cursor *mapview.Marker
+	// moving is where the bookmark whose pin is being moved was, left off
+	// the map meanwhile.
+	moving *mapview.Position
 
 	// inset is the room at the bottom kept for a bar over the screen: the
 	// map ends above it. covered, when set, is the height that bar covers
@@ -88,7 +108,7 @@ type screen struct {
 // newScreen lays the controls over a map. describe receives a short text
 // about what the map shows, for the window's header.
 func newScreen(describe func(string), places finder, m *mapview.Map, home mapview.Position) *screen {
-	s := &screen{m: m, places: places, describe: describe, do: fyne.Do}
+	s := &screen{m: m, places: places, describe: describe, do: fyne.Do, placeMarker: -1}
 	s.controls = mapview.NewControls(m)
 	s.controls.SetHome(home)
 	s.notice = mapview.NewNotice(m)
@@ -104,7 +124,10 @@ func newScreen(describe func(string), places finder, m *mapview.Map, home mapvie
 	s.resultsPanel = mapview.NewPanel(container.NewVScroll(s.results))
 	s.resultsPanel.Padding = 0 // the list is a card itself
 	s.resultsPanel.Hide()
+	s.filters = container.NewStack()
+	s.filters.Hide()
 
+	m.ClusterPins = true
 	m.OnMoved = func(mapview.Position) { s.moved() }
 	// A map the device cannot draw says so in its middle.
 	m.OnStatus = func(status mapview.Status) {
@@ -187,6 +210,28 @@ func (s *screen) find(text string) {
 	})
 }
 
+// elevationOf asks for the elevation of a point off the Fyne goroutine,
+// and gives it to got on it, unless the screen closed meanwhile. An
+// elevation is a nicety: when there is none, got never hears.
+func (s *screen) elevationOf(latitude, longitude float64, got func(meters float64)) {
+	if s.closed {
+		return
+	}
+	s.workers.Go(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), searchTime)
+		defer cancel()
+		meters, err := s.places.Elevation(ctx, latitude, longitude)
+		if err != nil {
+			return
+		}
+		s.do(func() {
+			if !s.closed {
+				got(meters)
+			}
+		})
+	})
+}
+
 // show lists the places found, or says why there are none.
 func (s *screen) show(places []oms.Place, err error) {
 	for _, row := range s.results.Rows() {
@@ -203,6 +248,9 @@ func (s *screen) show(places []oms.Place, err error) {
 	for _, place := range places {
 		row := boxedlist.NewActionRow(place.Name, detail(place))
 		row.SetActivatable(func() { s.visit(place) })
+		if s.star != nil {
+			row.AddSuffix(s.star(place))
+		}
 		s.results.Add(row)
 	}
 	s.resultsPanel.Show()
@@ -227,11 +275,7 @@ func detail(place oms.Place) string {
 // visit shows a place and marks it: a settlement from further away than a
 // shop or a station.
 func (s *screen) visit(place oms.Place) {
-	zoom := 16.0
-	if place.Category == "place" {
-		zoom = 13
-	}
-	s.visitAt(place, mapview.Position{Latitude: place.Latitude, Longitude: place.Longitude, Zoom: zoom})
+	s.visitAt(place, mapview.Position{Latitude: place.Latitude, Longitude: place.Longitude, Zoom: placeZoom(place)})
 }
 
 func (s *screen) visitAt(place oms.Place, position mapview.Position) {
@@ -272,6 +316,9 @@ func (s *screen) relayout() {
 func (s *screen) fit(south, west, north, east float64) {
 	size := s.m.Size()
 	top := edge + s.search.MinSize().Height + edge
+	if s.filters.Visible() {
+		top += s.filters.MinSize().Height + edge
+	}
 	right := edge + s.controls.MinSize().Width + edge
 	bottom := max(edge, s.m.CreditHeight()) + edge
 	left := edge
@@ -352,6 +399,17 @@ func (r *renderer) Layout(size fyne.Size) {
 	s.search.Resize(fyne.NewSize(width, height))
 	top += height + edge
 
+	// The results take the place of the lists to choose from.
+	if s.filtering && !s.resultsPanel.Visible() {
+		s.filters.Show()
+		// The chips line up with the search box; their shadows go past it.
+		height = s.filters.MinSize().Height
+		s.filters.Move(fyne.NewPos(edge-chipShade, top-chipShade))
+		s.filters.Resize(fyne.NewSize(width+2*chipShade, height))
+	} else {
+		s.filters.Hide()
+	}
+
 	if s.resultsPanel.Visible() {
 		height = min(s.results.HeightForWidth(width), max(60, size.Height-top-edge))
 		s.resultsPanel.Move(fyne.NewPos(edge, top))
@@ -390,7 +448,7 @@ func (r *renderer) Refresh() {
 
 func (r *renderer) Objects() []fyne.CanvasObject {
 	s := r.s
-	return []fyne.CanvasObject{s.m, s.crosshair, s.controls, s.notice, s.search, s.resultsPanel}
+	return []fyne.CanvasObject{s.m, s.crosshair, s.controls, s.notice, s.search, s.filters, s.resultsPanel}
 }
 
 func (*renderer) Destroy() {}

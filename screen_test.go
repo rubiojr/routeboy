@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"flag"
@@ -43,6 +44,28 @@ type index struct {
 	// hold, when set, keeps a search waiting until it is closed or the
 	// search is cancelled.
 	hold chan struct{}
+	// height, when set, is the elevation of every point, and heightErr
+	// why there is none; heights counts the questions.
+	height    *float64
+	heightErr error
+	heights   int
+}
+
+func (i *index) Elevation(ctx context.Context, latitude, longitude float64) (float64, error) {
+	i.mu.Lock()
+	defer i.mu.Unlock()
+	i.heights++
+	if i.height == nil || i.heightErr != nil {
+		return 0, cmp.Or(i.heightErr, errors.New("no terrain here"))
+	}
+	return *i.height, nil
+}
+
+// setHeight makes every point that high, or have no elevation with err.
+func (i *index) setHeight(meters float64, err error) {
+	i.mu.Lock()
+	defer i.mu.Unlock()
+	i.height, i.heightErr = &meters, err
 }
 
 func (i *index) Search(ctx context.Context, text string, near *oms.Near, limit int) ([]oms.Place, error) {
