@@ -119,13 +119,39 @@ func TestChipShowsItsListAndWhetherItIsChosen(t *testing.T) {
 
 func TestChipRowsScrollWithoutABar(t *testing.T) {
 	test.NewTempApp(t).Settings().SetTheme(style.NewTheme())
-	row := chipRow([]*chip{newChip("All", 1, nil, nil)})
-	th := row.(*container.ThemeOverride).Theme
+	row := chipRow([]*chip{newChip("All", 1, nil, nil)}, 0)
+	th := row.(*fyne.Container).Objects[0].(*container.ThemeOverride).Theme
 	if th.Size(theme.SizeNameScrollBar) != 0 || th.Size(theme.SizeNameScrollBarSmall) != 0 {
 		t.Fatal("the chips scroll with a bar")
 	}
 	if th.Size(theme.SizeNameText) != style.NewTheme().Size(theme.SizeNameText) ||
 		th.Color(style.ColorNameAccentBG, style.Variant()) != style.NewTheme().Color(style.ColorNameAccentBG, style.Variant()) {
 		t.Fatal("the chips lost the application's theme")
+	}
+}
+
+func TestChipRowsShowTheChosenChip(t *testing.T) {
+	test.NewTempApp(t).Settings().SetTheme(style.NewTheme())
+	var chips []*chip
+	for _, name := range []string{"Water", "Camps", "Fuel", "Viewpoints", "Unsorted"} {
+		chips = append(chips, newChip(name, -1, colorOf("blue"), nil))
+	}
+	row := chipRow(chips, 4)
+	row.Resize(fyne.NewSize(200, row.MinSize().Height))
+	scroll := row.(*fyne.Container).Objects[0].(*container.ThemeOverride).Content.(*container.Scroll)
+	last := chips[4]
+	if x := last.Position().X - scroll.Offset.X; x < 0 || x+last.Size().Width > 200 {
+		t.Fatalf("the chosen chip lies at %v of a row 200 wide, scrolled %v", x, scroll.Offset.X)
+	}
+	scroll.Offset.X = 0
+	row.Resize(fyne.NewSize(201, row.MinSize().Height))
+	if scroll.Offset.X != 0 {
+		t.Fatal("the row scrolled back to the chip after the first time")
+	}
+
+	first := chipRow(chips, 0)
+	first.Resize(fyne.NewSize(200, first.MinSize().Height))
+	if first.(*fyne.Container).Objects[0].(*container.ThemeOverride).Content.(*container.Scroll).Offset.X != 0 {
+		t.Fatal("a row scrolled to a chip that shows")
 	}
 }

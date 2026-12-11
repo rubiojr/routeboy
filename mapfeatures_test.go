@@ -26,8 +26,9 @@ func TestLongPressDropsAPinToSave(t *testing.T) {
 		t.Fatal("a long press did not drop a pin and offer to save it")
 	}
 	if ps.dropName.Entry.Text != "40.42000, -3.71000" || ps.dropWhere.Text != "Long-pressed · 40.42000, -3.71000" ||
-		ps.dropList.DropDown.SelectedText() != unsortedName {
-		t.Fatalf("name %q, %q, list %q", ps.dropName.Entry.Text, ps.dropWhere.Text, ps.dropList.DropDown.SelectedText())
+		len(ps.dropChips) != 2 || ps.dropChips[ps.dropChosen].name != unsortedName || !ps.dropChips[1].chosen ||
+		ps.dropChips[0].dot != colorOf("blue") {
+		t.Fatalf("name %q, %q, list %d of %d", ps.dropName.Entry.Text, ps.dropWhere.Text, ps.dropChosen, len(ps.dropChips))
 	}
 	test.Tap(find[*button.Button](t, ps.dropBody, "Cancel"))
 	if p.details.sheet.IsOpen() || s.place != nil || s.placeMarker != -1 || ps.dropped != nil || p.details.sheet.Sheet() != p.details.body {
@@ -37,15 +38,14 @@ func TestLongPressDropsAPinToSave(t *testing.T) {
 	id := "1"
 	s.only = &id // the map shows Water alone
 	s.m.OnLongPressed(at)
-	if ps.dropList.DropDown.SelectedText() != "Water" || symbols[ps.dropSymbol.Active].name != "water" {
+	if ps.dropChips[ps.dropChosen].name != "Water" || !ps.dropChips[0].chosen || symbols[ps.dropSymbol.Active].name != "water" {
 		t.Fatal("a pin dropped while Water shows alone is not offered to Water")
 	}
-	ps.dropList.DropDown.SetSelected(1)
-	ps.dropList.DropDown.OnChanged(1) // Unsorted
-	if symbols[ps.dropSymbol.Active].name != "pin" {
+	test.Tap(ps.dropChips[1]) // Unsorted
+	if symbols[ps.dropSymbol.Active].name != "pin" || ps.dropChosen != 1 || !ps.dropChips[1].chosen || ps.dropChips[0].chosen {
 		t.Fatal("the symbol did not follow the list chosen")
 	}
-	ps.dropList.DropDown.SetSelected(0)
+	test.Tap(ps.dropChips[0])
 	ps.dropSymbol.SetActive(5) // shelter
 	ps.dropName.Entry.SetText("  Refugio  ")
 	s.only = nil

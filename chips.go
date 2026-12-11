@@ -197,15 +197,45 @@ func (r *chipRenderer) Objects() []fyne.CanvasObject {
 func (r *chipRenderer) Destroy() {}
 
 // chipRow lays chips out side by side, with room around them for their
-// shadows, scrolling sideways when they don't fit.
-func chipRow(chips []*chip) fyne.CanvasObject {
+// shadows, scrolling sideways when they don't fit. The first time it is laid
+// out it scrolls the chip at chosen into view.
+func chipRow(chips []*chip, chosen int) fyne.CanvasObject {
 	objects := make([]fyne.CanvasObject, len(chips))
 	for i, c := range chips {
 		objects[i] = c
 	}
 	row := container.New(layout.NewCustomPaddedHBoxLayout(chipGap), objects...)
 	scroll := container.NewHScroll(container.New(layout.NewCustomPaddedLayout(chipShade, chipShade, chipShade, chipShade), row))
-	return container.NewThemeOverride(scroll, noScrollBars{})
+	reveal := &revealChip{scroll: scroll}
+	if chosen >= 0 && chosen < len(chips) {
+		reveal.chip = chips[chosen]
+	}
+	return container.New(reveal, container.NewThemeOverride(scroll, noScrollBars{}))
+}
+
+// revealChip lays out a row of chips, scrolling it the first time so that
+// one of them shows whole.
+type revealChip struct {
+	scroll *container.Scroll
+	chip   *chip
+}
+
+func (r *revealChip) MinSize(objects []fyne.CanvasObject) fyne.Size { return objects[0].MinSize() }
+
+func (r *revealChip) Layout(objects []fyne.CanvasObject, size fyne.Size) {
+	objects[0].Move(fyne.Position{})
+	objects[0].Resize(size)
+	if r.chip == nil || size.Width <= 0 {
+		return
+	}
+	// The row lies chipShade in, and keeps that much room past the chip.
+	left := r.chip.Position().X
+	right := left + r.chip.Size().Width + 2*chipShade
+	r.chip = nil
+	if right > size.Width {
+		r.scroll.Offset.X = right - size.Width
+		r.scroll.Refresh()
+	}
 }
 
 // noScrollBars is the application's theme with no scroll bars: a row of

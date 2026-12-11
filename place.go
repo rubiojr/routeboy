@@ -63,11 +63,14 @@ type placeSheet struct {
 
 	// dropBody saves a place long-pressed, which dropped marks on the map,
 	// with the name, list and symbol chosen.
-	dropBody   fyne.CanvasObject
-	dropWhere  *label.Label
-	dropName   *boxedlist.EntryRow
-	dropList   *boxedlist.ComboRow
+	dropBody  fyne.CanvasObject
+	dropWhere *label.Label
+	dropName  *boxedlist.EntryRow
+	// dropChips choose the list, the one of dropIDs at dropChosen.
+	dropLists  *fyne.Container
+	dropChips  []*chip
 	dropIDs    []string
+	dropChosen int
 	dropSymbol *togglegroup.Group
 	dropPicker *fyne.Container
 	dropped    *oms.Place
@@ -119,18 +122,19 @@ func (ps *placeSheet) newDropBody() {
 	ps.dropWhere = label.NewStyled("", label.Caption)
 	ps.dropWhere.Dimmed = true
 	ps.dropName = boxedlist.NewEntryRow("Name")
-	ps.dropList = boxedlist.NewComboRow("List", nil, func(i int) {
-		if i >= 0 && i < len(ps.dropIDs) {
-			ps.dropSymbol.SetActive(symbolIndex(findList(ps.p.screen.lists, ps.dropIDs[i]).Symbol))
-		}
-	})
+	listTitle := label.NewStyled("List", label.Caption)
+	listTitle.Dimmed = true
+	ps.dropLists = container.NewStack()
+	// The chips line up with the name; their shadows go past it.
+	lists := container.New(layout.NewCustomPaddedVBoxLayout(2), listTitle,
+		container.New(layout.NewCustomPaddedLayout(-chipShade, -chipShade, -chipShade, -chipShade), ps.dropLists))
 	ps.dropPicker = container.NewCenter()
 	cancel := button.New("Cancel", ps.p.closeSheet)
 	save := button.NewStyled("Save", button.Suggested, ps.saveDropped)
 	ps.dropBody = container.New(layout.NewCustomPaddedLayout(0, sheetMargin, sheetMargin, sheetMargin),
 		container.New(layout.NewCustomPaddedVBoxLayout(sheetMargin),
 			container.New(layout.NewCustomPaddedVBoxLayout(2), title, ps.dropWhere),
-			boxedlist.New(ps.dropName, ps.dropList), ps.dropPicker,
+			boxedlist.New(ps.dropName), lists, ps.dropPicker,
 			container.NewGridWithColumns(2, cancel, save)))
 }
 
@@ -160,13 +164,30 @@ func (ps *placeSheet) showDropped(at mapview.Coordinate) {
 			chosen = i
 		}
 	}
-	ps.dropList.DropDown.SetOptions(names)
-	ps.dropList.DropDown.SetSelected(chosen)
+	ps.dropChips = make([]*chip, len(ps.dropIDs))
+	for i, id := range ps.dropIDs {
+		ps.dropChips[i] = newChip(names[i], -1, colorOf(findList(s.lists, id).Color), func() { ps.chooseList(i) })
+	}
+	ps.dropChosen = chosen
+	chooseChip(ps.dropChips, chosen)
+	ps.dropLists.Objects = []fyne.CanvasObject{chipRow(ps.dropChips, chosen)}
+	ps.dropLists.Refresh()
 	ps.dropSymbol = newSymbolPicker(findList(s.lists, ps.dropIDs[chosen]).Symbol)
 	ps.dropPicker.Objects = []fyne.CanvasObject{ps.dropSymbol}
 	ps.dropPicker.Refresh()
 	ps.saved, ps.place = nil, nil
 	ps.openWith(ps.dropBody)
+}
+
+// chooseList chooses the list of the chip at i for the place long-pressed,
+// and its symbol with it.
+func (ps *placeSheet) chooseList(i int) {
+	if i < 0 || i >= len(ps.dropIDs) {
+		return
+	}
+	ps.dropChosen = i
+	chooseChip(ps.dropChips, i)
+	ps.dropSymbol.SetActive(symbolIndex(findList(ps.p.screen.lists, ps.dropIDs[i]).Symbol))
 }
 
 // saveDropped saves the place long-pressed as the sheet has it, then shows
@@ -182,7 +203,7 @@ func (ps *placeSheet) saveDropped() {
 	if name := strings.TrimSpace(ps.dropName.Entry.Text); name != "" {
 		b.Name = name
 	}
-	if i := ps.dropList.DropDown.Selected; i >= 0 && i < len(ps.dropIDs) {
+	if i := ps.dropChosen; i >= 0 && i < len(ps.dropIDs) {
 		b.List = ps.dropIDs[i]
 	}
 	if symbol := symbols[ps.dropSymbol.Active].name; symbol != findList(s.lists, b.List).Symbol {

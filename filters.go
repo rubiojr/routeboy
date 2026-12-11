@@ -46,7 +46,7 @@ func (s *screen) setFilters(lists []list) {
 		s.chips = append(s.chips, newChip(short(l.Name, chipName), counts[l.ID], colorOf(l.Color), func() { s.choose(i + 1) }))
 	}
 	chooseChip(s.chips, active)
-	s.filters.Objects = []fyne.CanvasObject{chipRow(s.chips)}
+	s.filters.Objects = []fyne.CanvasObject{chipRow(s.chips, active)}
 	s.filters.Refresh()
 	s.relayout()
 }
