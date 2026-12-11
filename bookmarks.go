@@ -393,7 +393,32 @@ func (p *pages) keep(b bookmark) bool {
 			return false
 		}
 	}
-	return p.saveBookmarks(append([]bookmark{b}, p.screen.bookmarks...))
+	if !p.saveBookmarks(append([]bookmark{b}, p.screen.bookmarks...)) {
+		return false
+	}
+	if b.Elevation == nil {
+		p.fillElevation(b.Position)
+	}
+	return true
+}
+
+// fillElevation asks for the elevation of the bookmark at a position,
+// which has none, and keeps it once it comes, unless the bookmark went or
+// got one meanwhile.
+func (p *pages) fillElevation(at mapview.Position) {
+	s := p.screen
+	s.elevationOf(at.Latitude, at.Longitude, func(meters float64) {
+		i := slices.IndexFunc(s.bookmarks, func(b bookmark) bool { return sameLocation(b.Position, at) })
+		if i < 0 || s.bookmarks[i].Elevation != nil {
+			return
+		}
+		b := s.bookmarks[i]
+		b.Elevation = &meters
+		ps := p.placeSheet
+		if p.replaceBookmark(at, b) && ps.showing && ps.saved != nil && sameLocation(ps.saved.Position, at) {
+			ps.showBookmark(b)
+		}
+	})
 }
 
 func (p *pages) showBookmark(b bookmark) {

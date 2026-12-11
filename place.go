@@ -75,6 +75,8 @@ type placeSheet struct {
 	dropSymbol *togglegroup.Group
 	dropPicker *fyne.Container
 	dropped    *oms.Place
+	// dropElevation is the elevation of the place dropped, once known.
+	dropElevation *float64
 
 	// moveBody puts the bookmark moving where the crosshair is.
 	moveBody  fyne.CanvasObject
@@ -202,6 +204,7 @@ func (ps *placeSheet) finishMove() {
 	ps.stopMoving()
 	if ps.p.replaceBookmark(was.Position, moved) {
 		ps.showBookmark(moved)
+		ps.p.fillElevation(moved.Position)
 	}
 }
 
@@ -235,6 +238,15 @@ func (ps *placeSheet) showDropped(at mapview.Coordinate) {
 	_ = s.markPlaces(s.bookmarks, s.place)
 	s.moved()
 	ps.dropWhere.SetText("Long-pressed · " + where)
+	ps.dropElevation = nil
+	dropped := ps.dropped
+	s.elevationOf(at.Latitude, at.Longitude, func(meters float64) {
+		if ps.dropped != dropped {
+			return // given up, or another pin dropped
+		}
+		ps.dropElevation = &meters
+		ps.dropWhere.SetText(fmt.Sprintf("Long-pressed · %s · %.0f m", where, meters))
+	})
 	ps.dropName.Entry.SetText(where)
 	var names []string
 	ps.dropIDs, names = listChoices(s.lists)
@@ -283,6 +295,7 @@ func (ps *placeSheet) saveDropped() {
 	if name := strings.TrimSpace(ps.dropName.Entry.Text); name != "" {
 		b.Name = name
 	}
+	b.Elevation = ps.dropElevation
 	if i := ps.dropChosen; i >= 0 && i < len(ps.dropIDs) {
 		b.List = ps.dropIDs[i]
 	}
@@ -306,7 +319,7 @@ func (ps *placeSheet) forgetDropped() {
 		_ = s.markPlaces(s.bookmarks, nil)
 		s.moved()
 	}
-	ps.dropped = nil
+	ps.dropped, ps.dropElevation = nil, nil
 }
 
 // showBookmark shows a saved bookmark in the sheet.

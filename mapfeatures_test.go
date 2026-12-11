@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"testing"
 
 	"fyne.io/fyne/v2/test"
@@ -192,6 +193,84 @@ func TestMovingAPinPutsTheBookmarkWhereTheCrosshairIs(t *testing.T) {
 	ps.showPlace(oms.Place{Name: "Found", Latitude: 40.4, Longitude: -3.7})
 	if ps.move.Visible() {
 		t.Fatal("a place found offers Move")
+	}
+}
+
+func TestPlacesSavedWithoutAnElevationGetOne(t *testing.T) {
+	p, _, _ := opened(t, 420, store.NewMemory(1<<20))
+	s, ps := p.screen, p.placeSheet
+	heights := s.places.(*index)
+	heights.setHeight(1744.4, nil)
+	q := &queue{}
+	s.do, results[s] = q.do, q
+	t.Cleanup(func() { delete(results, s) })
+
+	at := mapview.Coordinate{Latitude: 40.42, Longitude: -3.71}
+	s.m.OnLongPressed(at)
+	if ps.dropWhere.Text != "Long-pressed · 40.42000, -3.71000" {
+		t.Fatalf("before the elevation came: %q", ps.dropWhere.Text)
+	}
+	searched(s)
+	if ps.dropWhere.Text != "Long-pressed · 40.42000, -3.71000 · 1744 m" {
+		t.Fatalf("with the elevation: %q", ps.dropWhere.Text)
+	}
+	test.Tap(find[*button.Button](t, ps.dropBody, "Save"))
+	if b := s.bookmarks[0]; b.Elevation == nil || *b.Elevation != 1744.4 {
+		t.Fatalf("saved %+v", b)
+	}
+	asked := heights.heights
+	searched(s)
+	if heights.heights != asked {
+		t.Fatal("a bookmark with an elevation asked for one")
+	}
+
+	// The star saves the center, whose elevation comes after.
+	s.m.MoveTo(sol)
+	heights.setHeight(650, nil)
+	test.Tap(s.addBookmark)
+	if b := s.bookmarks[0]; b.Elevation != nil {
+		t.Fatalf("the center came with an elevation at once: %+v", b)
+	}
+	searched(s)
+	if b := s.bookmarks[0]; b.Name == "" || b.Elevation == nil || *b.Elevation != 650 {
+		t.Fatalf("the center saved has no elevation: %+v", b)
+	}
+
+	// One given an elevation before the answer came keeps its own.
+	s.m.MoveTo(madrid)
+	test.Tap(s.addBookmark)
+	own, center := 12.0, s.bookmarks[0]
+	center.Elevation = &own
+	if !p.replaceBookmark(center.Position, center) {
+		t.Fatal(p.bookmarkProblem)
+	}
+	searched(s)
+	if b := s.bookmarks[0]; b.Elevation == nil || *b.Elevation != 12 {
+		t.Fatalf("an elevation came over the bookmark's own: %+v", b)
+	}
+
+	// A pin moved gets the elevation of where it went.
+	heights.setHeight(990, nil)
+	p.movePin(s.bookmarks[0].Position)
+	s.m.MoveTo(mapview.Position{Latitude: 40.45, Longitude: -3.75, Zoom: 14})
+	test.Tap(find[*button.Button](t, ps.moveBody, "Done"))
+	searched(s)
+	if b := s.bookmarks[0]; b.Elevation == nil || *b.Elevation != 990 || ps.stats[placeElevation].Text != "990 m" {
+		t.Fatalf("moved: %+v, the sheet says %q", b, ps.stats[placeElevation].Text)
+	}
+
+	// A dropped pin given up before its elevation came hears nothing.
+	s.m.OnLongPressed(mapview.Coordinate{Latitude: 40.43, Longitude: -3.72})
+	p.closeSheet()
+	searched(s)
+	if ps.dropped != nil || ps.dropElevation != nil {
+		t.Fatal("the elevation of a pin given up came")
+	}
+	heights.setHeight(0, errors.New("no terrain"))
+	s.m.OnLongPressed(at)
+	searched(s)
+	if ps.dropWhere.Text != "Long-pressed · 40.42000, -3.71000" {
+		t.Fatalf("without an elevation: %q", ps.dropWhere.Text)
 	}
 }
 

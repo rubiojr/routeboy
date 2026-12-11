@@ -41,6 +41,7 @@ const (
 // finder searches places; an oms.Client is one.
 type finder interface {
 	Search(ctx context.Context, text string, near *oms.Near, limit int) ([]oms.Place, error)
+	Elevation(ctx context.Context, latitude, longitude float64) (float64, error)
 }
 
 // screen is a map with a search box, results, controls and a notice over it.
@@ -205,6 +206,28 @@ func (s *screen) find(text string) {
 			}
 			s.cancel = nil
 			s.show(places, err)
+		})
+	})
+}
+
+// elevationOf asks for the elevation of a point off the Fyne goroutine,
+// and gives it to got on it, unless the screen closed meanwhile. An
+// elevation is a nicety: when there is none, got never hears.
+func (s *screen) elevationOf(latitude, longitude float64, got func(meters float64)) {
+	if s.closed {
+		return
+	}
+	s.workers.Go(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), searchTime)
+		defer cancel()
+		meters, err := s.places.Elevation(ctx, latitude, longitude)
+		if err != nil {
+			return
+		}
+		s.do(func() {
+			if !s.closed {
+				got(meters)
+			}
 		})
 	})
 }
