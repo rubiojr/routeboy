@@ -100,6 +100,12 @@ var symbols = []struct{ name, label string }{
 	{"viewpoint", "Viewpoint"}, {"shelter", "Shelter"}, {"parking", "Parking"}, {"flag", "Flag"},
 }
 
+//go:embed icons/move-symbolic.svg
+var moveIcon []byte
+
+// moveResource is the icon of moving a pin.
+var moveResource = &fyne.StaticResource{StaticName: "move-symbolic.svg", StaticContent: moveIcon}
+
 //go:embed icons/symbol-*-symbolic.svg
 var symbolFiles embed.FS
 
@@ -187,6 +193,13 @@ func (s *screen) markPlaces(saved []bookmark, selected *oms.Place) error {
 // pin is.
 func (s *screen) mark(saved []bookmark, lists []list, selected *oms.Place) error {
 	markers, marked := pins(saved, lists, s.only)
+	if s.moving != nil {
+		for k := len(marked) - 1; k >= 0; k-- {
+			if sameLocation(saved[marked[k]].Position, *s.moving) {
+				markers, marked = slices.Delete(markers, k, k+1), slices.Delete(marked, k, k+1)
+			}
+		}
+	}
 	placeMarker := -1
 	if selected != nil {
 		at := mapview.Position{Latitude: selected.Latitude, Longitude: selected.Longitude}
@@ -436,6 +449,27 @@ func (p *pages) notify(t *toast.Toast) {
 	if p.toasts != nil {
 		p.toasts.AddToast(t)
 	}
+}
+
+// movePin lets the map put the bookmark at a position somewhere else: the
+// map goes to it, its pin leaves the map, and the crosshair marks where it
+// goes. An editor open saves what changed first.
+func (p *pages) movePin(at mapview.Position) {
+	p.closeSheet()
+	p.popAll()
+	s := p.screen
+	i := slices.IndexFunc(s.bookmarks, func(b bookmark) bool { return sameLocation(b.Position, at) })
+	if i < 0 {
+		return
+	}
+	b := s.bookmarks[i]
+	where := b.Position
+	p.stack.Select(mapPage)
+	s.place, s.moving = nil, &where
+	s.m.MoveTo(where)
+	_ = s.markPlaces(s.bookmarks, nil)
+	s.moved()
+	p.placeSheet.startMove(b)
 }
 
 // replaceBookmark puts changed in the place of the bookmark at was.

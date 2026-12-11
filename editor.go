@@ -49,7 +49,10 @@ func (p *pages) editBookmark(b bookmark) {
 	copied := button.NewIcon(icons.Raw("edit-copy"), func() { fyne.CurrentApp().Clipboard().SetContent(coordinates) })
 	copied.Style, copied.Tooltip = button.Flat, "Copy Coordinates"
 	where.AddSuffix(copied)
-	details := boxedlist.New(where)
+	move := boxedlist.NewActionRow("Move Pin", "Put it somewhere else on the map")
+	move.AddSuffix(boxedlist.NewIcon(moveResource))
+	move.SetActivatable(func() { p.movePin(e.was.Position) })
+	details := boxedlist.New(where, move)
 	if b.Elevation != nil {
 		details.Add(boxedlist.NewActionRow("Elevation", fmt.Sprintf("%.0f m", *b.Elevation)))
 	}

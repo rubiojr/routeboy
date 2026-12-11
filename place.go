@@ -18,6 +18,7 @@ import (
 	"code.rbel.co/rubiojr/fade/components/label"
 	"code.rbel.co/rubiojr/fade/components/mapview"
 	"code.rbel.co/rubiojr/fade/components/mapview/oms"
+	"code.rbel.co/rubiojr/fade/components/toast"
 	"code.rbel.co/rubiojr/fade/components/togglegroup"
 	"code.rbel.co/rubiojr/fade/icons"
 )
@@ -74,6 +75,13 @@ type placeSheet struct {
 	dropSymbol *togglegroup.Group
 	dropPicker *fyne.Container
 	dropped    *oms.Place
+
+	// moveBody puts the bookmark moving where the crosshair is.
+	moveBody  fyne.CanvasObject
+	moveTitle *label.Label
+	moving    *bookmark
+	move      *button.Button
+	actions   *fyne.Container
 }
 
 func newPlaceSheet(p *pages) *placeSheet {
@@ -102,13 +110,19 @@ func newPlaceSheet(p *pages) *placeSheet {
 	ps.remove.Style = button.Destructive
 	ps.save = button.NewWithIcon("Save", icons.Raw("star-new"), ps.savePlace)
 	ps.save.Style = button.Suggested
-	actions := container.NewGridWithColumns(3, ps.edit, ps.save, ps.copy, ps.remove)
+	ps.move = button.NewWithIcon("Move", moveResource, func() {
+		if ps.saved != nil {
+			ps.p.movePin(ps.saved.Position)
+		}
+	})
+	ps.actions = container.NewGridWithColumns(2, ps.edit, ps.move, ps.save, ps.copy, ps.remove)
 
 	ps.newDropBody()
+	ps.newMoveBody()
 	ps.nearbyTitle = label.NewStyled("Tracks Nearby", label.Heading)
 	ps.body = container.New(layout.NewCustomPaddedLayout(0, sheetMargin, sheetMargin, sheetMargin),
 		container.New(layout.NewCustomPaddedVBoxLayout(sheetMargin), header,
-			container.NewGridWithColumns(3, tiles...), ps.note, actions,
+			container.NewGridWithColumns(3, tiles...), ps.note, ps.actions,
 			container.New(layout.NewCustomPaddedVBoxLayout(headingGap), ps.nearbyTitle, ps.nearby)))
 	return ps
 }
@@ -138,6 +152,69 @@ func (ps *placeSheet) newDropBody() {
 			container.NewGridWithColumns(2, cancel, save)))
 }
 
+// newMoveBody lays out the sheet that puts a bookmark where the crosshair is.
+func (ps *placeSheet) newMoveBody() {
+	ps.moveTitle = label.NewStyled("", label.Title4)
+	ps.moveTitle.Truncation = fyne.TextTruncateEllipsis
+	how := label.NewStyled("Move the map until the crosshair is where it belongs.", label.Caption)
+	how.Dimmed = true
+	how.Wrapping = fyne.TextWrapWord
+	cancel := button.New("Cancel", ps.p.closeSheet)
+	done := button.NewStyled("Done", button.Suggested, ps.finishMove)
+	ps.moveBody = container.New(layout.NewCustomPaddedLayout(0, sheetMargin, sheetMargin, sheetMargin),
+		container.New(layout.NewCustomPaddedVBoxLayout(sheetMargin),
+			container.New(layout.NewCustomPaddedVBoxLayout(2), ps.moveTitle, how),
+			container.NewGridWithColumns(2, cancel, done)))
+}
+
+// startMove offers to put a bookmark where the crosshair is.
+func (ps *placeSheet) startMove(b bookmark) {
+	ps.moving = &b
+	ps.moveTitle.SetText("Move " + short(b.Name, nameLength))
+	ps.saved, ps.place = nil, nil
+	ps.openWith(ps.moveBody)
+	// The map moves under the sheet, which takes nothing it is given.
+	ps.p.details.sheet.Modal = false
+	ps.p.details.sheet.Refresh()
+}
+
+// finishMove puts the bookmark moving where the crosshair is, unless
+// another bookmark is there, and shows it. Its elevation was the old
+// spot's, so it goes.
+func (ps *placeSheet) finishMove() {
+	if ps.moving == nil {
+		return
+	}
+	s := ps.p.screen
+	was, moved := *ps.moving, *ps.moving
+	center := s.m.Center()
+	moved.Position.Latitude, moved.Position.Longitude = center.Latitude, center.Longitude
+	if sameLocation(moved.Position, was.Position) {
+		ps.stopMoving()
+		ps.showBookmark(was)
+		return
+	}
+	if slices.ContainsFunc(s.bookmarks, func(b bookmark) bool { return sameLocation(b.Position, moved.Position) }) {
+		ps.p.notify(&toast.Toast{Title: "Another bookmark is there"})
+		return
+	}
+	moved.Elevation = nil
+	ps.stopMoving()
+	if ps.p.replaceBookmark(was.Position, moved) {
+		ps.showBookmark(moved)
+	}
+}
+
+// stopMoving puts the pin of the bookmark moving back on the map.
+func (ps *placeSheet) stopMoving() {
+	s := ps.p.screen
+	ps.moving, s.moving = nil, nil
+	ps.p.details.sheet.Modal = true
+	ps.p.details.sheet.Refresh()
+	_ = s.markPlaces(s.bookmarks, s.place)
+	s.moved()
+}
+
 // symbolIndex is where a symbol is among those offered, the pin's if it is
 // none of them.
 func symbolIndex(name string) int {
@@ -148,6 +225,9 @@ func symbolIndex(name string) int {
 // the map shows alone, if it does.
 func (ps *placeSheet) showDropped(at mapview.Coordinate) {
 	s := ps.p.screen
+	if ps.moving != nil {
+		return
+	}
 	ps.forgetDropped()
 	where := fmt.Sprintf("%.5f, %.5f", at.Latitude, at.Longitude)
 	ps.dropped = &oms.Place{Name: "Dropped Pin", Latitude: at.Latitude, Longitude: at.Longitude}
@@ -237,6 +317,7 @@ func (ps *placeSheet) showBookmark(b bookmark) {
 	ps.saved, ps.place = &b, nil
 	ps.fill(b.Name, l.Name, savedOn(b.Saved, time.Now()), symbolOf(b, l), colorOf(l.Color), b.Position, b.Elevation, b.Note)
 	ps.edit.Show()
+	ps.move.Show()
 	ps.remove.Show()
 	ps.save.Hide()
 	ps.open()
@@ -249,6 +330,7 @@ func (ps *placeSheet) showPlace(place oms.Place) {
 	ps.saved, ps.place = nil, &place
 	ps.fill(place.Name, detail(place), "", placeSymbol(place), slate, at, nil, "")
 	ps.edit.Hide()
+	ps.move.Hide()
 	ps.remove.Hide()
 	ps.save.Show()
 	ps.open()
@@ -295,6 +377,9 @@ func (ps *placeSheet) openWith(body fyne.CanvasObject) {
 // pin dropped but not saved off the map.
 func (ps *placeSheet) closed() {
 	ps.forgetDropped()
+	if ps.moving != nil {
+		ps.stopMoving()
+	}
 	if !ps.showing {
 		return
 	}
@@ -441,6 +526,9 @@ func toSegment(ax, ay, bx, by float64) float64 {
 // tappedPin shows the bookmark or the place found whose pin was tapped.
 func (p *pages) tappedPin(marker int) {
 	s := p.screen
+	if p.placeSheet.moving != nil {
+		return // the map is putting a pin somewhere
+	}
 	if b, ok := s.pinned(marker); ok {
 		p.placeSheet.showBookmark(b)
 		return

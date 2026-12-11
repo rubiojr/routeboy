@@ -8,6 +8,7 @@ import (
 	"code.rbel.co/rubiojr/fade/components/boxedlist"
 	"code.rbel.co/rubiojr/fade/components/button"
 	"code.rbel.co/rubiojr/fade/components/mapview"
+	"code.rbel.co/rubiojr/fade/components/mapview/oms"
 	"code.rbel.co/rubiojr/fade/components/mapview/store"
 )
 
@@ -128,5 +129,67 @@ func TestThePlaceSheetGoesWhenNoTrackIsLeft(t *testing.T) {
 	}
 	if p.details.sheet.IsOpen() || ps.showing || ps.dropped != nil || p.details.sheet.Sheet() != p.details.body {
 		t.Fatal("the sheet closed with no track but kept the dropped pin")
+	}
+}
+
+func TestMovingAPinPutsTheBookmarkWhereTheCrosshairIs(t *testing.T) {
+	p, _, _ := opened(t, 420, store.NewMemory(1<<20))
+	s, ps := p.screen, p.placeSheet
+	ele := 1612.0
+	saved := now()
+	b := bookmark{Name: "Fuente", Position: fuente, Note: "Cold", Elevation: &ele, Saved: saved}
+	if !p.saveBookmarks([]bookmark{b, {Name: "Other", Position: sol}}) {
+		t.Fatal(p.bookmarkProblem)
+	}
+	p.editBookmark(b)
+	test.Tap(find[*boxedlist.ActionRow](t, p.top().content, "Move Pin"))
+	if p.top() != nil || !p.details.sheet.IsOpen() || p.details.sheet.Sheet() != ps.moveBody || s.moving == nil {
+		t.Fatal("Move Pin did not leave the editor for the map")
+	}
+	if c := s.m.Center(); between(c, fuente) > 1 {
+		t.Fatalf("the map is %v m from the pin moved", between(c, fuente))
+	}
+	if len(s.marked) != 1 || s.bookmarks[s.marked[0]].Name != "Other" {
+		t.Fatal("the pin being moved stays on the map")
+	}
+	if p.details.sheet.Modal {
+		t.Fatal("the sheet keeps the map from moving")
+	}
+	p.tappedPin(0)
+	s.m.OnLongPressed(mapview.Coordinate{Latitude: 40.42, Longitude: -3.71})
+	if p.details.sheet.Sheet() != ps.moveBody || ps.moving == nil || ps.dropped != nil {
+		t.Fatal("a tap or a long press on the map left the pin moving")
+	}
+	test.Tap(find[*button.Button](t, ps.moveBody, "Cancel"))
+	if p.details.sheet.IsOpen() || s.moving != nil || ps.moving != nil || len(s.marked) != 2 || s.bookmarks[0].Position != fuente ||
+		!p.details.sheet.Modal {
+		t.Fatal("Cancel did not leave the pin where it was")
+	}
+
+	ps.showBookmark(s.bookmarks[0])
+	if !ps.move.Visible() {
+		t.Fatal("a bookmark's sheet offers no Move")
+	}
+	test.Tap(ps.move)
+	s.m.MoveTo(sol) // onto the other bookmark
+	test.Tap(find[*button.Button](t, ps.moveBody, "Done"))
+	if ps.moving == nil || s.bookmarks[0].Position != fuente {
+		t.Fatal("the pin moved onto another bookmark")
+	}
+	there := mapview.Position{Latitude: 40.415, Longitude: -3.699, Zoom: 13}
+	s.m.MoveTo(there)
+	test.Tap(find[*button.Button](t, ps.moveBody, "Done"))
+	moved := s.bookmarks[0]
+	if between(moved.Position, there) > 1 || moved.Position.Zoom != fuente.Zoom || moved.Name != "Fuente" ||
+		moved.Note != "Cold" || !moved.Saved.Equal(saved) || moved.Elevation != nil {
+		t.Fatalf("moved to %+v", moved)
+	}
+	if s.moving != nil || ps.moving != nil || len(s.marked) != 2 || ps.saved == nil || ps.saved.Position != moved.Position ||
+		p.details.sheet.Sheet() != ps.body {
+		t.Fatal("the moved bookmark is not shown in its sheet")
+	}
+	ps.showPlace(oms.Place{Name: "Found", Latitude: 40.4, Longitude: -3.7})
+	if ps.move.Visible() {
+		t.Fatal("a place found offers Move")
 	}
 }

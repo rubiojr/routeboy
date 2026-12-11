@@ -322,6 +322,9 @@ func (p *pages) revealBar(reveal bool) {
 // pick makes the track tapped on the map the current one.
 func (p *pages) pick(at mapview.Coordinate) {
 	m := p.screen.m
+	if p.placeSheet.moving != nil {
+		return
+	}
 	if t := p.tracks.nearest(m, m.Locate(at.Latitude, at.Longitude)); t != nil {
 		p.tracks.setCurrent(t)
 	}

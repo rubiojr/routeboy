@@ -85,6 +85,9 @@ type screen struct {
 	place *oms.Place
 	// cursor, when set, marks a point of a track on top of the other markers.
 	cursor *mapview.Marker
+	// moving is where the bookmark whose pin is being moved was, left off
+	// the map meanwhile.
+	moving *mapview.Position
 
 	// inset is the room at the bottom kept for a bar over the screen: the
 	// map ends above it. covered, when set, is the height that bar covers
