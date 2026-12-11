@@ -1,10 +1,18 @@
 package main
 
 import (
+	"image/color"
 	"testing"
+
+	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/container"
+	"fyne.io/fyne/v2/driver/desktop"
+	"fyne.io/fyne/v2/test"
+	"fyne.io/fyne/v2/theme"
 
 	"code.rbel.co/rubiojr/fade/components/mapview"
 	"code.rbel.co/rubiojr/fade/components/mapview/store"
+	"code.rbel.co/rubiojr/fade/style"
 )
 
 func TestChipsChooseWhichListTheMapShows(t *testing.T) {
@@ -22,16 +30,27 @@ func TestChipsChooseWhichListTheMapShows(t *testing.T) {
 		bookmark{Name: "Sin lista", Position: mapview.Position{Latitude: 40.43, Longitude: -3.7, Zoom: 14}})) {
 		t.Fatal(p.bookmarkProblem)
 	}
-	if !s.filtering || !s.filters.Visible() || len(s.filter.Toggles) != 4 || s.filter.Toggles[3].Label != unsortedName {
-		t.Fatalf("chips %+v", s.filter.Toggles)
+	if !s.filtering || !s.filters.Visible() || len(s.chips) != 4 {
+		t.Fatalf("%d chips", len(s.chips))
+	}
+	for i, want := range []struct {
+		name  string
+		count int
+		dot   color.Color
+	}{{"All", 3, nil}, {"Water", 1, colorOf("blue")}, {"Fuel", 1, colorOf("orange")}, {unsortedName, 1, colorOf("slate")}} {
+		if c := s.chips[i]; c.name != want.name || c.count != want.count || c.dot != want.dot || c.chosen != (i == 0) {
+			t.Fatalf("chip %d: %q %d %v chosen %v", i, c.name, c.count, c.dot, c.chosen)
+		}
 	}
 	top := s.filters.Position().Y
 	if top <= s.search.Position().Y+s.search.Size().Height {
 		t.Fatalf("chips at %v overlap the search box", top)
 	}
 
-	s.filter.SetActive(1)
-	s.filter.OnChanged(1)
+	test.Tap(s.chips[1])
+	if !s.chips[1].chosen || s.chips[0].chosen {
+		t.Fatal("tapping Water did not choose it")
+	}
 	if len(s.marked) != 1 || s.bookmarks[s.marked[0]].Name != "Fuente" {
 		t.Fatalf("Water chosen, pins of %v", s.marked)
 	}
@@ -47,15 +66,66 @@ func TestChipsChooseWhichListTheMapShows(t *testing.T) {
 	if !p.setHidden("1", true) {
 		t.Fatal(p.bookmarkProblem)
 	}
-	if s.only != nil || s.filter.Active != 0 || len(s.marked) != 2 {
+	if s.only != nil || !s.chips[0].chosen || len(s.chips) != 3 || s.chips[0].count != 2 || len(s.marked) != 2 {
 		t.Fatalf("hiding the list chosen left only %v, pins %v", s.only, s.marked)
 	}
-	s.filter.OnChanged(2) // Unsorted
+	test.Tap(s.chips[2]) // Unsorted
 	if len(s.marked) != 1 || s.bookmarks[s.marked[0]].Name != "Sin lista" {
 		t.Fatalf("Unsorted chosen, pins of %v", s.marked)
 	}
-	s.filter.OnChanged(0)
+	test.Tap(s.chips[0])
 	if s.only != nil || len(s.marked) != 2 {
 		t.Fatal("All did not show every list again")
+	}
+}
+
+func TestChipShowsItsListAndWhetherItIsChosen(t *testing.T) {
+	test.NewTempApp(t).Settings().SetTheme(style.NewTheme())
+	tapped := 0
+	c := newChip("Water", 9, colorOf("blue"), func() { tapped++ })
+	r := test.TempWidgetRenderer(t, c).(*chipRenderer)
+	if r.name.Text != "Water" || r.count.Text != "9" || !r.dot.Visible() || r.ground.StrokeWidth != 0 {
+		t.Fatalf("chip shows %q %q, dot %v, border %v", r.name.Text, r.count.Text, r.dot.Visible(), r.ground.StrokeWidth)
+	}
+	plain, width := r.ground.FillColor, r.MinSize().Width
+	c.setChosen(true)
+	if r.ground.StrokeWidth == 0 || r.ground.FillColor == plain {
+		t.Fatal("a chosen chip looks like the others")
+	}
+
+	all := newChip("All", -1, nil, nil)
+	ar := test.TempWidgetRenderer(t, all).(*chipRenderer)
+	if ar.count.Text != "" || ar.dot.Visible() || ar.MinSize().Width >= width || ar.MinSize().Height != chipHeight {
+		t.Fatalf("a chip without a count or dot: %q, dot %v, %v", ar.count.Text, ar.dot.Visible(), ar.MinSize())
+	}
+
+	c.TypedKey(&fyne.KeyEvent{Name: fyne.KeyReturn})
+	c.TypedRune(' ')
+	if tapped != 2 {
+		t.Fatalf("the keyboard chose it %d times, want 2", tapped)
+	}
+	c.MouseDown(&desktop.MouseEvent{})
+	c.FocusGained()
+	c.MouseUp(&desktop.MouseEvent{})
+	if r.ring.Object().Visible() {
+		t.Fatal("a click showed the focus ring")
+	}
+	c.FocusLost()
+	c.FocusGained()
+	if !r.ring.Object().Visible() {
+		t.Fatal("keyboard focus did not show the ring")
+	}
+}
+
+func TestChipRowsScrollWithoutABar(t *testing.T) {
+	test.NewTempApp(t).Settings().SetTheme(style.NewTheme())
+	row := chipRow([]*chip{newChip("All", 1, nil, nil)})
+	th := row.(*container.ThemeOverride).Theme
+	if th.Size(theme.SizeNameScrollBar) != 0 || th.Size(theme.SizeNameScrollBarSmall) != 0 {
+		t.Fatal("the chips scroll with a bar")
+	}
+	if th.Size(theme.SizeNameText) != style.NewTheme().Size(theme.SizeNameText) ||
+		th.Color(style.ColorNameAccentBG, style.Variant()) != style.NewTheme().Color(style.ColorNameAccentBG, style.Variant()) {
+		t.Fatal("the chips lost the application's theme")
 	}
 }

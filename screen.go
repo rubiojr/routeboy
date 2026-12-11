@@ -18,7 +18,6 @@ import (
 	"code.rbel.co/rubiojr/fade/components/mapview"
 	"code.rbel.co/rubiojr/fade/components/mapview/engine"
 	"code.rbel.co/rubiojr/fade/components/mapview/oms"
-	"code.rbel.co/rubiojr/fade/components/togglegroup"
 	"code.rbel.co/rubiojr/fade/icons"
 )
 
@@ -72,11 +71,11 @@ type screen struct {
 	// marked are the bookmarks the pins on the map stand for, in their order.
 	marked []int
 	// only, when set, is the one list whose pins the map shows. filters
-	// hold the choice of it, filter, between all lists and those of
-	// filterIDs, while filtering says there is one.
+	// hold the choice of it, chips for All and for the lists of filterIDs,
+	// while filtering says there is one.
 	only      *string
 	filters   *fyne.Container
-	filter    *togglegroup.Group
+	chips     []*chip
 	filterIDs []string
 	filtering bool
 	// placeMarker is the marker of the place visited, -1 when its bookmark's
@@ -377,9 +376,10 @@ func (r *renderer) Layout(size fyne.Size) {
 	// The results take the place of the lists to choose from.
 	if s.filtering && !s.resultsPanel.Visible() {
 		s.filters.Show()
+		// The chips line up with the search box; their shadows go past it.
 		height = s.filters.MinSize().Height
-		s.filters.Move(fyne.NewPos(edge, top))
-		s.filters.Resize(fyne.NewSize(width, height))
+		s.filters.Move(fyne.NewPos(edge-chipShade, top-chipShade))
+		s.filters.Resize(fyne.NewSize(width+2*chipShade, height))
 	} else {
 		s.filters.Hide()
 	}

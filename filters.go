@@ -4,9 +4,6 @@ import (
 	"slices"
 
 	"fyne.io/fyne/v2"
-	"fyne.io/fyne/v2/container"
-
-	"code.rbel.co/rubiojr/fade/components/togglegroup"
 )
 
 // chipName keeps the names of the lists under the search box short.
@@ -16,56 +13,67 @@ const chipName = 16
 // lists and those of one, when more than one list has pins to show. A choice
 // that is gone falls back to all of them.
 func (s *screen) setFilters(lists []list) {
-	ids, labels := s.filterChoices(lists)
+	choices := s.filterChoices(lists)
 	active := 0
 	if s.only != nil {
-		active = slices.Index(ids, *s.only) + 1
+		active = slices.IndexFunc(choices, func(l list) bool { return l.ID == *s.only }) + 1
 	}
-	if len(ids) < 2 || active == 0 {
+	if len(choices) < 2 || active == 0 {
 		if s.only != nil {
 			s.only = nil
 			_ = s.markPlaces(s.bookmarks, s.place)
 		}
 		active = 0
 	}
-	s.filterIDs = ids
-	s.filtering = len(ids) >= 2
+	s.filterIDs = s.filterIDs[:0]
+	s.filtering = len(choices) >= 2
 	if !s.filtering {
+		s.chips = nil
 		s.filters.Objects = nil
 		s.filters.Hide()
 		s.relayout()
 		return
 	}
-	s.filter = togglegroup.New(labels, s.choose)
-	s.filter.SetActive(active)
-	s.filters.Objects = []fyne.CanvasObject{container.NewHScroll(s.filter)}
+	counts, shown := s.counted(), 0
+	for _, b := range s.bookmarks {
+		if !findList(lists, b.List).Hidden {
+			shown++
+		}
+	}
+	s.chips = []*chip{newChip("All", shown, nil, func() { s.choose(0) })}
+	for i, l := range choices {
+		s.filterIDs = append(s.filterIDs, l.ID)
+		s.chips = append(s.chips, newChip(short(l.Name, chipName), counts[l.ID], colorOf(l.Color), func() { s.choose(i + 1) }))
+	}
+	chooseChip(s.chips, active)
+	s.filters.Objects = []fyne.CanvasObject{chipRow(s.chips)}
 	s.filters.Refresh()
 	s.relayout()
 }
 
-// filterChoices are the lists that can be shown alone, by ID, and the labels
-// of the choice: All, then those lists that show and have pins, then
-// Unsorted when other lists are offered.
-func (s *screen) filterChoices(lists []list) (ids, labels []string) {
+// filterChoices are the lists that can be shown alone: those that show and
+// have pins, then Unsorted when other lists are offered.
+func (s *screen) filterChoices(lists []list) []list {
 	counts := s.counted()
-	labels = []string{"All"}
+	var choices []list
 	for _, l := range lists {
 		if l.ID != "" && !l.Hidden && counts[l.ID] > 0 {
-			ids, labels = append(ids, l.ID), append(labels, short(l.Name, chipName))
+			choices = append(choices, l)
 		}
 	}
-	if !findList(lists, "").Hidden && counts[""] > 0 && len(ids) > 0 {
-		ids, labels = append(ids, ""), append(labels, unsortedName)
+	if unsorted := findList(lists, ""); !unsorted.Hidden && counts[""] > 0 && len(choices) > 0 {
+		choices = append(choices, unsorted)
 	}
-	return ids, labels
+	return choices
 }
 
-// choose shows the pins of all lists, with 0, or of the list chosen.
-func (s *screen) choose(chip int) {
+// choose shows the pins of all lists, with 0, or of the list of that chip.
+func (s *screen) choose(i int) {
 	s.only = nil
-	if chip > 0 && chip <= len(s.filterIDs) {
-		id := s.filterIDs[chip-1]
+	if i > 0 && i <= len(s.filterIDs) {
+		id := s.filterIDs[i-1]
 		s.only = &id
 	}
+	chooseChip(s.chips, i)
 	_ = s.markPlaces(s.bookmarks, s.place)
 }
