@@ -154,4 +154,20 @@ func TestChipRowsShowTheChosenChip(t *testing.T) {
 	if first.(*fyne.Container).Objects[0].(*container.ThemeOverride).Content.(*container.Scroll).Offset.X != 0 {
 		t.Fatal("a row scrolled to a chip that shows")
 	}
+
+	// Laid out narrow first, as a row is before it gets its width.
+	narrow := chipRow(chips, 3)
+	narrow.Resize(fyne.NewSize(40, narrow.MinSize().Height))
+	narrow.Resize(fyne.NewSize(380, narrow.MinSize().Height))
+	scroll = narrow.(*fyne.Container).Objects[0].(*container.ThemeOverride).Content.(*container.Scroll)
+	chosen := chips[3]
+	if x := chosen.Position().X - scroll.Offset.X; x < 0 || x+chosen.Size().Width > 380 || scroll.Offset.X > chosen.Position().X {
+		t.Fatalf("after a narrow layout the chosen chip lies at %v, scrolled %v", x, scroll.Offset.X)
+	}
+	wide := chipRow(chips, 0)
+	wide.Resize(fyne.NewSize(40, wide.MinSize().Height))
+	wide.Resize(fyne.NewSize(380, wide.MinSize().Height))
+	if wide.(*fyne.Container).Objects[0].(*container.ThemeOverride).Content.(*container.Scroll).Offset.X != 0 {
+		t.Fatal("the first chip chosen left the row scrolled after a narrow layout")
+	}
 }

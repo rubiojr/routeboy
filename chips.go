@@ -197,8 +197,8 @@ func (r *chipRenderer) Objects() []fyne.CanvasObject {
 func (r *chipRenderer) Destroy() {}
 
 // chipRow lays chips out side by side, with room around them for their
-// shadows, scrolling sideways when they don't fit. The first time it is laid
-// out it scrolls the chip at chosen into view.
+// shadows, scrolling sideways when they don't fit. It scrolls the chip at
+// chosen into view, until the row is scrolled by hand.
 func chipRow(chips []*chip, chosen int) fyne.CanvasObject {
 	objects := make([]fyne.CanvasObject, len(chips))
 	for i, c := range chips {
@@ -213,11 +213,14 @@ func chipRow(chips []*chip, chosen int) fyne.CanvasObject {
 	return container.New(reveal, container.NewThemeOverride(scroll, noScrollBars{}))
 }
 
-// revealChip lays out a row of chips, scrolling it the first time so that
-// one of them shows whole.
+// revealChip lays out a row of chips, scrolling it so that one of them
+// shows whole, each time the row's size changes, until the row is scrolled
+// by hand: a row is laid out narrow before it gets its width.
 type revealChip struct {
 	scroll *container.Scroll
 	chip   *chip
+	// offset is where the row was scrolled to last.
+	offset float32
 }
 
 func (r *revealChip) MinSize(objects []fyne.CanvasObject) fyne.Size { return objects[0].MinSize() }
@@ -228,12 +231,15 @@ func (r *revealChip) Layout(objects []fyne.CanvasObject, size fyne.Size) {
 	if r.chip == nil || size.Width <= 0 {
 		return
 	}
+	if r.scroll.Offset.X != r.offset {
+		r.chip = nil // scrolled by hand
+		return
+	}
 	// The row lies chipShade in, and keeps that much room past the chip.
-	left := r.chip.Position().X
-	right := left + r.chip.Size().Width + 2*chipShade
-	r.chip = nil
-	if right > size.Width {
-		r.scroll.Offset.X = right - size.Width
+	right := r.chip.Position().X + r.chip.Size().Width + 2*chipShade
+	r.offset = max(0, right-size.Width)
+	if r.scroll.Offset.X != r.offset {
+		r.scroll.Offset.X = r.offset
 		r.scroll.Refresh()
 	}
 }
