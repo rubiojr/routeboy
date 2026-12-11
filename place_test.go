@@ -46,7 +46,8 @@ func TestTappingAPinOpensItsPlaceSheet(t *testing.T) {
 	}
 	rows := ps.nearby.Rows()
 	if len(rows) != 1 || rows[0].(*boxedlist.ActionRow).Title != "Subida a Peñalara" ||
-		!strings.HasPrefix(rows[0].(*boxedlist.ActionRow).Subtitle, "Passes 4") {
+		!strings.HasPrefix(rows[0].(*boxedlist.ActionRow).Subtitle, "Passes 4") ||
+		!strings.HasSuffix(rows[0].(*boxedlist.ActionRow).Subtitle, " away · "+distance(penalara.stats.Distance)) {
 		t.Fatalf("tracks nearby: %d rows", len(rows))
 	}
 

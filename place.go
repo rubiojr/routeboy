@@ -361,7 +361,11 @@ func (ps *placeSheet) listNearby(at mapview.Position) {
 		if n.meters > hereDistance {
 			passes = "Passes " + distance(n.meters) + " away"
 		}
+		if n.t.stats.Distance > 0 {
+			passes += " · " + distance(n.t.stats.Distance)
+		}
 		row := boxedlist.NewActionRow(short(n.t.name, rowName), passes)
+		row.SubtitleLines = 1
 		row.AddPrefix(swatch(canvas.NewCircle(n.t.color)))
 		t := n.t
 		row.SetActivatable(func() {
